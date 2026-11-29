@@ -15,25 +15,33 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Searches across all conversation transcripts on device.
- * Lists every occurrence of a word or sentence across every line and step
- * of any conversation.
+ * Searches across conversation transcripts on device.
+ * Supports universal search across all conversations as well as
+ * conversation-specific search for a targeted cascadeId.
+ * Indexes both user prompts and agent responses with clean snippets and offsets.
  */
 public final class ConversationSearchHelper {
 
     private static final String TAG = "ConvoSearchHelper";
     private static final int MAX_RESULTS = 250;
-    private static final int SNIPPET_CONTEXT_CHARS = 40;
+    private static final int SNIPPET_CONTEXT_CHARS = 45;
 
     private ConversationSearchHelper() {
     }
 
     public static String searchAllConversationsJson(Context context, String query) {
+        return searchConversationsJson(context, query, null);
+    }
+
+    public static String searchConversationsJson(Context context, String query, String targetCascadeId) {
         if (query == null || query.trim().length() < 1) {
             return "[]";
         }
         String cleanQuery = query.trim();
         String queryLower = cleanQuery.toLowerCase();
+        boolean hasTarget = targetCascadeId != null && !targetCascadeId.trim().isEmpty()
+                && !"all".equalsIgnoreCase(targetCascadeId.trim());
+        String targetCid = hasTarget ? targetCascadeId.trim() : null;
 
         List<File> brainDirs = new ArrayList<>();
         if (context != null) {
@@ -58,6 +66,9 @@ public final class ConversationSearchHelper {
                 if ("tempmediaStorage".equalsIgnoreCase(cid) || "scratch".equalsIgnoreCase(cid)) {
                     continue;
                 }
+                if (targetCid != null && !cid.equalsIgnoreCase(targetCid)) {
+                    continue;
+                }
 
                 File logFile = new File(cDir, ".system_generated/logs/transcript.jsonl");
                 if (!logFile.isFile() || !logFile.canRead()) {
@@ -77,18 +88,20 @@ public final class ConversationSearchHelper {
 
                     while ((line = reader.readLine()) != null) {
                         lineCount++;
-                        // Fast substring check before JSON parsing
-                        if (!line.toLowerCase().contains(queryLower)) {
-                            // Still capture prompt for title if empty
-                            if (firstUserPrompt.isEmpty() && line.contains("USER_INPUT") && line.contains("content")) {
-                                try {
-                                    JSONObject pObj = new JSONObject(line);
-                                    String c = pObj.optString("content", "");
-                                    if (!c.isEmpty()) {
-                                        firstUserPrompt = cleanTitle(c);
-                                    }
-                                } catch (Throwable ignored) {}
-                            }
+                        boolean containsQuery = line.toLowerCase().contains(queryLower);
+
+                        // Capture first prompt for title if empty
+                        if (firstUserPrompt.isEmpty() && line.contains("USER_INPUT") && line.contains("content")) {
+                            try {
+                                JSONObject pObj = new JSONObject(line);
+                                String c = pObj.optString("content", "");
+                                if (!c.isEmpty()) {
+                                    firstUserPrompt = cleanTitle(cleanUserPrompt(c));
+                                }
+                            } catch (Throwable ignored) {}
+                        }
+
+                        if (!containsQuery) {
                             continue;
                         }
 
@@ -99,24 +112,39 @@ public final class ConversationSearchHelper {
                             continue;
                         }
 
+                        String type = stepObj.optString("type", "");
                         int stepIndex = stepObj.optInt("step_index", lineCount - 1);
-                        String content = stepObj.optString("content", "");
-                        String thinking = stepObj.optString("thinking", "");
 
-                        if (firstUserPrompt.isEmpty() && "USER_INPUT".equals(stepObj.optString("type"))) {
-                            firstUserPrompt = cleanTitle(content);
-                        }
+                        // Only search user inputs and agent responses (skip raw tool output and internal thinking)
+                        if ("USER_INPUT".equals(type)) {
+                            String rawContent = stepObj.optString("content", "");
+                            String cleanText = cleanUserPrompt(rawContent);
+                            if (cleanText.isEmpty()) cleanText = rawContent;
 
-                        // Search in content
-                        if (!content.isEmpty()) {
-                            totalMatches = searchInText(cid, firstUserPrompt, stepIndex, content, cleanQuery, queryLower, results, totalMatches);
-                            if (totalMatches >= MAX_RESULTS) break;
-                        }
+                            if (firstUserPrompt.isEmpty()) {
+                                firstUserPrompt = cleanTitle(cleanText);
+                            }
 
-                        // Also search in thinking if space permits
-                        if (totalMatches < MAX_RESULTS && !thinking.isEmpty()) {
-                            totalMatches = searchInText(cid, firstUserPrompt, stepIndex, thinking, cleanQuery, queryLower, results, totalMatches);
-                            if (totalMatches >= MAX_RESULTS) break;
+                            if (cleanText.toLowerCase().contains(queryLower)) {
+                                totalMatches = searchInText(cid, firstUserPrompt, stepIndex, "user", cleanText, cleanQuery, queryLower, results, totalMatches);
+                                if (totalMatches >= MAX_RESULTS) break;
+                            }
+                        } else if ("PLANNER_RESPONSE".equals(type) || "CANDIDATE_OUTPUT".equals(type)) {
+                            String agentContent = stepObj.optString("content", "");
+                            if (agentContent.isEmpty()) {
+                                JSONObject stepInner = stepObj.optJSONObject("step");
+                                if (stepInner != null) {
+                                    JSONObject val = stepInner.optJSONObject("value");
+                                    if (val != null) {
+                                        agentContent = val.optString("response", "");
+                                    }
+                                }
+                            }
+
+                            if (!agentContent.isEmpty() && agentContent.toLowerCase().contains(queryLower)) {
+                                totalMatches = searchInText(cid, firstUserPrompt, stepIndex, "agent", agentContent, cleanQuery, queryLower, results, totalMatches);
+                                if (totalMatches >= MAX_RESULTS) break;
+                            }
                         }
                     }
                 } catch (Throwable t) {
@@ -131,7 +159,7 @@ public final class ConversationSearchHelper {
         return results.toString();
     }
 
-    private static int searchInText(String cid, String title, int stepIndex, String text,
+    private static int searchInText(String cid, String title, int stepIndex, String sender, String text,
                                     String cleanQuery, String queryLower, JSONArray results, int currentMatches) {
         String textLower = text.toLowerCase();
         int idx = textLower.indexOf(queryLower);
@@ -166,8 +194,10 @@ public final class ConversationSearchHelper {
                 if (title != null && !title.isEmpty()) {
                     matchObj.put("title", title);
                 }
+                matchObj.put("sender", sender);
                 matchObj.put("matchedStepIndex", stepIndex);
                 matchObj.put("snippet", fullSnippet);
+                matchObj.put("matchText", cleanQuery);
                 matchObj.put("uniqueId", cid + ":" + stepIndex + ":" + idx);
 
                 JSONArray ranges = new JSONArray();
@@ -188,7 +218,7 @@ public final class ConversationSearchHelper {
         return currentMatches;
     }
 
-    private static String cleanTitle(String rawPrompt) {
+    public static String cleanUserPrompt(String rawPrompt) {
         if (rawPrompt == null) return "";
         String s = rawPrompt;
         if (s.contains("<USER_REQUEST>")) {
@@ -196,7 +226,12 @@ public final class ConversationSearchHelper {
             int end = s.indexOf("</USER_REQUEST>", start);
             s = end > start ? s.substring(start, end) : s.substring(start);
         }
-        s = s.replace('\r', ' ').replace('\n', ' ').trim();
+        return s.trim();
+    }
+
+    private static String cleanTitle(String cleanPrompt) {
+        if (cleanPrompt == null) return "";
+        String s = cleanPrompt.replace('\r', ' ').replace('\n', ' ').trim();
         while (s.startsWith("/") && s.contains(" ")) {
             s = s.substring(s.indexOf(' ') + 1).trim();
         }

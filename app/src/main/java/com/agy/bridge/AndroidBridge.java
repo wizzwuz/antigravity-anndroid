@@ -537,15 +537,31 @@ public final class AndroidBridge {
 
     @JavascriptInterface
     public String searchAllConversations(String query) {
+        return searchConversations(query, null);
+    }
+
+    @JavascriptInterface
+    public String searchConversation(String cascadeId, String query) {
+        return searchConversations(query, cascadeId);
+    }
+
+    @JavascriptInterface
+    public String searchConversations(String query, String cascadeId) {
         final MainActivity act = MainActivity.activeActivity;
         android.content.Context ctx = act != null ? act.getApplicationContext() : appContext;
-        return com.agy.util.ConversationSearchHelper.searchAllConversationsJson(ctx, query);
+        return com.agy.util.ConversationSearchHelper.searchConversationsJson(ctx, query, cascadeId);
     }
 
     @JavascriptInterface
     public String searchAllConversationsAuth(String authToken, String query) {
         if (!isAuthorized(authToken)) return "[]";
         return searchAllConversations(query);
+    }
+
+    @JavascriptInterface
+    public String searchConversationsAuth(String authToken, String query, String cascadeId) {
+        if (!isAuthorized(authToken)) return "[]";
+        return searchConversations(query, cascadeId);
     }
 
     @JavascriptInterface

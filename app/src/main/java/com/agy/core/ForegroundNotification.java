@@ -23,6 +23,8 @@ public final class ForegroundNotification {
 
     public static Notification build(Context context) {
         initChannel(context);
+        String runningTxt = com.agy.i18n.AppLanguageManager.tr(
+                context, "Core running", "Núcleo en ejecución", "النواة قيد التشغيل", "核心引擎运行中", "核心引擎運作中");
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(context, CHANNEL_ID)
                 : new Notification.Builder(context);
@@ -42,7 +44,7 @@ public final class ForegroundNotification {
 
         return builder
                 .setContentTitle("Antigravity")
-                .setContentText("Core running")
+                .setContentText(runningTxt)
                 .setSmallIcon(icon)
                 .setContentIntent(pi)
                 .setOngoing(true)

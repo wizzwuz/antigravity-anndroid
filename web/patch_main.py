@@ -221,7 +221,6 @@ window.Android.cancelNotification("cascade_prog_"+p,0);
 }
 }catch(_){}
 if(t.latestExecutorTerminationReason===L.ExecutorTerminationReason.USER_CANCELED)continue;
-if(l(p,Co(t)??void 0))continue;
 let v=t.annotations?.coordinator?SF(t):t.summary;
 try{
 if(typeof window!=="undefined"&&window.Android&&typeof window.Android.postNotification==="function"){
@@ -229,7 +228,9 @@ var _cTitle="Antigravity Task Completion",_cBody=v?`Agent finished: ${v}`:("Task
 window.Android.postNotification("task_alerts_completion",_cTitle,_cBody,p,!1,-1);
 }
 }catch(_){}
+if(!l(p,Co(t)??void 0)){
 c?.({id:`agent-finished-${p}-${t.stepCount??0}`,title:d,body:v?`Agent finished: ${v}`:"Agent finished",payload:{cascadeId:p,type:"request_action",workspaceUri:void 0}});
+}
 }
 };
 return p=>{
@@ -254,6 +255,7 @@ t=q(r);
 if(c){
 v=r.payload;
 let deletes=v.deletes,updates=v.updates.filter(([,w])=>No(w.source));
+let _finishedFromActive=[];
 try{
 if(typeof window!=="undefined"&&window.Android){
 for(let [rCid,rSumm] of updates){
@@ -264,7 +266,12 @@ _activeTasks.add(rCid);
 window.Android.postNotification("task_progress","Antigravity Task Progress","Running task in "+(rSumm.title||"conversation"),rCid,!0,-1);
 }
 }else{
+if(_activeTasks.has(rCid)){
 _activeTasks.delete(rCid);
+if(rSumm&&!rSumm.killed&&!rSumm.notFullyIdle&&rSumm.latestExecutorTerminationReason!==L.ExecutorTerminationReason.USER_CANCELED){
+_finishedFromActive.push([rCid,rSumm]);
+}
+}
 try{window.Android&&window.Android.cancelNotification&&window.Android.cancelNotification("cascade_prog_"+rCid,0);}catch(_){}
 }
 }
@@ -274,7 +281,10 @@ try{window.Android&&window.Android.cancelNotification&&window.Android.cancelNoti
 }
 }
 }catch(_){}
-n(Fab(b,updates.filter(([,w])=>!Jo(w)),deletes));
+let _fabDone=Fab(b,updates.filter(([,w])=>!Jo(w)),deletes);
+let _doneMap=new Map(_fabDone);
+for(let [fCid,fSumm] of _finishedFromActive){if(!_doneMap.has(fCid))_doneMap.set(fCid,fSumm);}
+n([..._doneMap]);
 m(updates.filter(([,w])=>!Jo(w)||Co(w)!==null));
 }
 return t
@@ -884,6 +894,49 @@ def patch_conversation_search_all(content):
     return content
 
 
+def patch_auto_retry_on_internet(content):
+    """Ported from 59af0c9: auto-retry failed requests/turns when internet reconnects."""
+    v_target = 'z=A=>({label:A,\nonClick:()=>{t({type:7,cascadeId:v})}});'
+    v_injected = (
+        'z=A=>{'
+        'try{if(typeof window!=="undefined")window.__agyPendingRetry=()=>{try{t({type:7,cascadeId:v})}catch(_){}};}catch(_){}'
+        'return {label:A,onClick:()=>{try{if(window.__agyPendingRetry)window.__agyPendingRetry=null;}catch(_){}t({type:7,cascadeId:v})}};'
+        '};'
+    )
+    if v_target in content:
+        content = must_replace(content, v_target, v_injected, "auto_retry_builder_hook")
+
+    net_hook = '/* AGY AutoRetry Hook */'
+    if net_hook not in content:
+        listener = (
+            ';/* AGY AutoRetry Hook */(function(){try{if(typeof window!=="undefined"&&!window.__agyAutoRetryInstalled){'
+            'window.__agyAutoRetryInstalled=!0;'
+            'var triggerRetry=function(){'
+            'setTimeout(function(){'
+            'if(typeof window.__agyPendingRetry==="function"){'
+            'try{console.log("[AGY AutoRetry] Internet reconnected, auto-retrying...");window.__agyPendingRetry();window.__agyPendingRetry=null;return;}catch(_){}'
+            '}'
+            'try{'
+            'var btns=document.querySelectorAll("button");'
+            'for(var i=0;i<btns.length;i++){'
+            'var txt=(btns[i].textContent||"").trim();'
+            'if(txt==="Retry"||txt==="Try again"){'
+            'console.log("[AGY AutoRetry] Clicking button on network restore:",txt);'
+            'btns[i].click();break;'
+            '}'
+            '}'
+            '}catch(_){}'
+            '},500);'
+            '};'
+            'window.addEventListener("online",triggerRetry);'
+            'window.addEventListener("agy:network-online",triggerRetry);'
+            '}}catch(_){}})();'
+        )
+        content = content + listener
+        print("  [OK] auto_retry_network_listener")
+    return content
+
+
 def patch_lexical_android_select_delete(content):
     """Exposes window.__agySelectAllInEditor for full range select on Android."""
     if "window.__agySelectAllInEditor=" in content:
@@ -1354,6 +1407,11 @@ def patch_main(file_path):
     if "window.__agySelectAllInEditor=" not in content:
         print("[web-patch-2.37.1] Applying Lexical Android Select All helper...")
         content = patch_lexical_android_select_delete(content)
+
+    # Auto-retry on network reconnect (from 59af0c9)
+    if "/* AGY AutoRetry Hook */" not in content:
+        print("[web-patch-2.37.1] Applying Auto-Retry on network reconnect patch...")
+        content = patch_auto_retry_on_internet(content)
 
     assert "Desktop Mode" not in content, "Desktop Mode must not be present in Android main.js"
 

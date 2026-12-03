@@ -5153,7 +5153,6 @@ window.Android.cancelNotification("cascade_prog_"+p,0);
 }
 }catch(_){}
 if(t.latestExecutorTerminationReason===L.ExecutorTerminationReason.USER_CANCELED)continue;
-if(l(p,Co(t)??void 0))continue;
 let v=t.annotations?.coordinator?SF(t):t.summary;
 try{
 if(typeof window!=="undefined"&&window.Android&&typeof window.Android.postNotification==="function"){
@@ -5161,7 +5160,9 @@ var _cTitle="Antigravity Task Completion",_cBody=v?`Agent finished: ${v}`:("Task
 window.Android.postNotification("task_alerts_completion",_cTitle,_cBody,p,!1,-1);
 }
 }catch(_){}
+if(!l(p,Co(t)??void 0)){
 c?.({id:`agent-finished-${p}-${t.stepCount??0}`,title:d,body:v?`Agent finished: ${v}`:"Agent finished",payload:{cascadeId:p,type:"request_action",workspaceUri:void 0}});
+}
 }
 };
 return p=>{
@@ -5186,6 +5187,7 @@ t=q(r);
 if(c){
 v=r.payload;
 let deletes=v.deletes,updates=v.updates.filter(([,w])=>No(w.source));
+let _finishedFromActive=[];
 try{
 if(typeof window!=="undefined"&&window.Android){
 for(let [rCid,rSumm] of updates){
@@ -5196,7 +5198,12 @@ _activeTasks.add(rCid);
 window.Android.postNotification("task_progress","Antigravity Task Progress","Running task in "+(rSumm.title||"conversation"),rCid,!0,-1);
 }
 }else{
+if(_activeTasks.has(rCid)){
 _activeTasks.delete(rCid);
+if(rSumm&&!rSumm.killed&&!rSumm.notFullyIdle&&rSumm.latestExecutorTerminationReason!==L.ExecutorTerminationReason.USER_CANCELED){
+_finishedFromActive.push([rCid,rSumm]);
+}
+}
 try{window.Android&&window.Android.cancelNotification&&window.Android.cancelNotification("cascade_prog_"+rCid,0);}catch(_){}
 }
 }
@@ -5206,7 +5213,10 @@ try{window.Android&&window.Android.cancelNotification&&window.Android.cancelNoti
 }
 }
 }catch(_){}
-n(Fab(b,updates.filter(([,w])=>!Jo(w)),deletes));
+let _fabDone=Fab(b,updates.filter(([,w])=>!Jo(w)),deletes);
+let _doneMap=new Map(_fabDone);
+for(let [fCid,fSumm] of _finishedFromActive){if(!_doneMap.has(fCid))_doneMap.set(fCid,fSumm);}
+n([..._doneMap]);
 m(updates.filter(([,w])=>!Jo(w)||Co(w)!==null));
 }
 return t
@@ -15250,8 +15260,7 @@ var rxc=(a,b=!1)=>{var {cascadeContext:{state:{agentStateProvider:c}}}=vM();retu
 function uxc(a,b){return b?F.createElement("span",null,b(a).map((c,d)=>c.url?F.createElement(txc,{key:d,href:c.url},c.text):F.createElement(F.Fragment,{key:d},c.text))):F.createElement("span",null,a)}
 const vxc=[8,13,4,14],wxc=a=>{var b=a.errorDetails,c=a.userStatus,d=a.upgradeSubscriptionUri,f=a.modelName,g=a.modelLabel,h=a.useAICredits,k=a.availableCredits,l=a.minimumCreditAmountForUsage,m=a.isGoogleInternal,n=a.isGcpTos;a=a.onUpgradeClick;try{var p=JSON.parse(b.details)}catch{p=void 0}if(Dza(p))return{kind:"prepaidBalanceExhausted"};if(!n&&(b.errorCode===429||m&&b.errorCode===8)){if((c=nJb(b.details,c?.userTier?.upgradeSubscriptionText||"",d,c?.userTier?.upgradeButtonText,f,g,h,a,m,k,l))&&c.quotaBucketType===
 1&&!c.quotaRefilled&&(c.resetTimestamp||m))return{kind:"longTermQuotaExceeded",quotaLimitMessage:c};if(Cza(p))return{kind:"insufficientCredits",parsedDetails:p}}if(b.errorCode===403){if(m=Bza(p))return{kind:"verificationRequired",validationUrl:m};if(m=Eza(p))return{kind:"tosViolation",tosErrorInfo:m}}if(b.errorCode===16||b.errorCode===401)return{kind:"unauthenticated"};p=Fza(p);return b.errorCode&&vxc.includes(b.errorCode)?{kind:"retryable",customMessage:p}:{kind:"generic",customMessage:p}},Axc=(a,
-b)=>{var c=b.notificationId,d=b.notificationIcon,f=b.trajectoryId,g=b.errorDetails,h=b.troubleshootingLink,k=b.isGoogleInternal,l=b.upgradeSubscriptionUri,m=b.plansComparisonUri,n=b.userStatus,p=b.stepHandler,q=b.selectedModel,r=b.openUrlInSystemBrowser,t=b.sendMessage,v=b.cascadeId,w=b.onReauthenticate,x=b.selectAnotherModel;b=b.splitInternalLinks;var y=()=>({label:"Copy debug info",onClick:()=>{LK(`Trajectory ID: ${f}\nError: ${g.fullError||g.shortError}`)},shouldShowCopiedFeedback:!0}),z=A=>({label:A,
-onClick:()=>{t({type:7,cascadeId:v})}});switch(a.kind){case "longTermQuotaExceeded":return a=a.quotaLimitMessage,xxc({notificationId:yxc(a.modelName||"model",a.resetTimestamp??c),icon:d,message:a.message,useAICredits:p?.useAICredits??!1,availableCredits:p?.availableCredits,minimumCreditAmountForUsage:p?.minimumCreditAmountForUsage??50,purchaseCreditsUrl:"https://antigravity.google/g1-credits?utm_source=antigravity&utm_medium=web",upgradeSubscriptionUri:l,plansComparisonUri:m,upgradeButtonText:n?.userTier?.upgradeButtonText,
+b)=>{var c=b.notificationId,d=b.notificationIcon,f=b.trajectoryId,g=b.errorDetails,h=b.troubleshootingLink,k=b.isGoogleInternal,l=b.upgradeSubscriptionUri,m=b.plansComparisonUri,n=b.userStatus,p=b.stepHandler,q=b.selectedModel,r=b.openUrlInSystemBrowser,t=b.sendMessage,v=b.cascadeId,w=b.onReauthenticate,x=b.selectAnotherModel;b=b.splitInternalLinks;var y=()=>({label:"Copy debug info",onClick:()=>{LK(`Trajectory ID: ${f}\nError: ${g.fullError||g.shortError}`)},shouldShowCopiedFeedback:!0}),z=A=>{try{if(typeof window!=="undefined")window.__agyPendingRetry=()=>{try{t({type:7,cascadeId:v})}catch(_){}};}catch(_){}return {label:A,onClick:()=>{try{if(window.__agyPendingRetry)window.__agyPendingRetry=null;}catch(_){}t({type:7,cascadeId:v})}};};switch(a.kind){case "longTermQuotaExceeded":return a=a.quotaLimitMessage,xxc({notificationId:yxc(a.modelName||"model",a.resetTimestamp??c),icon:d,message:a.message,useAICredits:p?.useAICredits??!1,availableCredits:p?.availableCredits,minimumCreditAmountForUsage:p?.minimumCreditAmountForUsage??50,purchaseCreditsUrl:"https://antigravity.google/g1-credits?utm_source=antigravity&utm_medium=web",upgradeSubscriptionUri:l,plansComparisonUri:m,upgradeButtonText:n?.userTier?.upgradeButtonText,
 utmCampaign:"ARGON_LIMIT_REACHED_BANNER",email:n?.email,isGoogleInternal:k,openUrlInSystemBrowser:r,logEvent:(C,D)=>p?.logEvent(C,D),openSetting:C=>p?.openSetting(C)??Promise.resolve(),selectAnotherModel:x});case "insufficientCredits":return k=kJb(q,!0,0,p?.minimumCreditAmountForUsage??50),zxc({notificationId:`${c}-insufficient-credits`,icon:d,message:k??"Your AI credits balance is too low to continue.",purchaseUrl:"https://antigravity.google/g1-credits?utm_source=antigravity&utm_medium=web",upgradeUri:m,
 openUrlInSystemBrowser:r,logEvent:(C,D)=>p?.logEvent(C,D),email:n?.email});case "prepaidBalanceExhausted":return{id:c,icon:"warning",title:"Organization prepaid wallet is empty",message:"Your organization has run out of Antigravity funds. Prompt generation is paused until your administrator adds funds.",dismissible:!1};case "verificationRequired":let A=a.validationUrl;return{id:c,icon:d,title:"Verification required",message:F.createElement("span",null,"Please verify your account to continue using",
 " ",k?"Jetski":"Antigravity",".",h&&F.createElement(F.Fragment,null," ",F.createElement("a",{href:h,target:"_blank",rel:"noopener noreferrer",className:"underline opacity-70 transition-opacity hover:opacity-100 cursor-pointer underline-offset-2"},"Learn more"))),primaryAction:{label:"Complete verification",onClick:()=>{r(A)}}};case "tosViolation":let B=a.tosErrorInfo;return{id:c,icon:d,title:"Action required",message:uxc(B.message,b),primaryAction:{label:B.appealLinkText,onClick:()=>{r(B.appealUrl)}}};
@@ -26582,3 +26591,4 @@ isMarkdown:!0,plainTextFallback:`${t.message} ${t.linkLabel}: ${r}`}}else{let z=
 b,c,{agentService:d,workspaceUri:f,conversationId:g}){return c==="staged"?[{key:"unstage",label:"-",icon:"remove",tooltip:"Unstage change",run:async()=>{var h=e,k=e;try{d.gitUnstage&&k(await h(d.gitUnstage(kc(ala,{workspaceUri:f,conversationId:g,uris:[b]}))))}finally{h()}}}]:c==="workingDirectory"?[{key:"stage",label:"+",icon:"add",tooltip:"Stage change",run:async()=>{var h=e,k=e;try{d.gitStage&&k(await h(d.gitStage(kc($ka,{workspaceUri:f,conversationId:g,uris:[b]}))))}finally{h()}}},{key:"discard",
 label:"Discard",icon:"undo",tooltip:"Discard unstaged changes",run:async()=>{var h=e,k=e;try{d.gitDiscard&&k(await h(d.gitDiscard(kc(cla,{workspaceUri:f,conversationId:g,uris:[b],unstagedOnly:!0}))))}finally{h()}}}]:[]},getDiffViewModes(a){var b=a?.targetBranch;return[{id:"staged_unstaged",label:"Uncommitted",subtitle:"Staged index changes and working tree changes",groups:[{type:"preset",key:"staged"},{type:"preset",key:"workingDirectory"}]},...(a?.mergeBaseCommitId?[{id:"branch",label:"Branch",detail:a.currentRef,
 subtitle:b?`All changes since ${b}`:"All changes since the branch point",groups:[{type:"preset",key:"branch"}]}]:[]),{id:"agent_edits",label:"Agent Edits",subtitle:"Files modified by the agent in this conversation",groups:[{type:"preset",key:"agentEdits"}]}]}},gobCog:void 0,gobRepo:void 0,jj:void 0},workspaces:void 0});
+;/* AGY AutoRetry Hook */(function(){try{if(typeof window!=="undefined"&&!window.__agyAutoRetryInstalled){window.__agyAutoRetryInstalled=!0;var triggerRetry=function(){setTimeout(function(){if(typeof window.__agyPendingRetry==="function"){try{console.log("[AGY AutoRetry] Internet reconnected, auto-retrying...");window.__agyPendingRetry();window.__agyPendingRetry=null;return;}catch(_){}}try{var btns=document.querySelectorAll("button");for(var i=0;i<btns.length;i++){var txt=(btns[i].textContent||"").trim();if(txt==="Retry"||txt==="Try again"){console.log("[AGY AutoRetry] Clicking button on network restore:",txt);btns[i].click();break;}}}catch(_){}},500);};window.addEventListener("online",triggerRetry);window.addEventListener("agy:network-online",triggerRetry);}}catch(_){}})();

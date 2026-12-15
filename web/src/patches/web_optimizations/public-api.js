@@ -13,5 +13,6 @@ installTaps(doc);
 installViewport(global, doc);
 installGpu(doc);
 installTerminalTouchScroll(global, doc);
+installToolbarPrefs(global, doc);
 
 global.__agWebOptimizations = { installed: true };

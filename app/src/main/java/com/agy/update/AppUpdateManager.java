@@ -19,6 +19,7 @@ import android.webkit.WebView;
 import android.widget.Toast;
 
 import com.agy.shell.RishLocator;
+import com.agy.shell.ShizukuBinderClient;
 import com.agy.shell.ShizukuBridge;
 import com.agy.ui.MainActivity;
 
@@ -58,7 +59,7 @@ public final class AppUpdateManager {
 
     private static final String RELEASES_LATEST_URL =
             "https://api.github.com/repos/Yhoanes/antigravity-android/releases/latest";
-    private static final String USER_AGENT = "Antigravity-Android-Updater/2.35.2";
+    private static final String USER_AGENT = "Antigravity-Android-Updater/2.40.1";
     private static final long MIN_AUTO_CHECK_GAP_MS = 45_000L;
     private static final String UPDATES_CHANNEL_ID = "agy_updates_channel";
     private static final String UPDATE_NOTIFICATION_TAG = "agy_ota_ready";
@@ -224,7 +225,7 @@ public final class AppUpdateManager {
             }
         } catch (Throwable ignored) {
         }
-        return "2.35.2";
+        return "2.40.1";
     }
 
     public static String normalizeVersion(String raw) {
@@ -604,48 +605,63 @@ public final class AppUpdateManager {
                 return false;
             }
 
-            File rish = new RishLocator(appContext).rishBinary();
-            if (!rish.isFile() || !rish.canExecute()) {
-                return false;
-            }
-
             String pkg = appContext.getPackageName();
             String remoteTmp = "/data/local/tmp/agy_ota_" + pkg.replace('.', '_') + ".apk";
+            String streamCmd = "rm -f " + remoteTmp
+                    + " && cat > " + remoteTmp
+                    + " && chmod 644 " + remoteTmp
+                    + " && wc -c < " + remoteTmp;
 
             showToast("Installing update via Shizuku…");
 
-            ProcessBuilder pb = new ProcessBuilder(
-                    rish.getAbsolutePath(),
-                    "-c",
-                    "env -u LD_LIBRARY_PATH sh -c 'rm -f " + remoteTmp
-                            + " && cat > " + remoteTmp
-                            + " && chmod 644 " + remoteTmp
-                            + " && wc -c < " + remoteTmp + "'");
-            pb.redirectErrorStream(true);
-            Map<String, String> env = pb.environment();
-            env.remove("LD_LIBRARY_PATH");
-            env.put("RISH_APPLICATION_ID", pkg);
-            pb.directory(appContext.getFilesDir());
-
-            Process p = pb.start();
-            try (InputStream fis = new BufferedInputStream(new FileInputStream(apkFile), 65536);
-                 OutputStream pos = new BufferedOutputStream(p.getOutputStream(), 65536)) {
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = fis.read(buf)) != -1) {
-                    pos.write(buf, 0, n);
-                }
-                pos.flush();
-            }
-
             StringBuilder out = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    out.append(line.trim());
+            int code = -1;
+
+            android.os.IBinder directBinder = ShizukuBinderClient.acquireBinder(appContext, pkg, 1200L);
+            if (directBinder != null && directBinder.pingBinder()
+                    && ShizukuBinderClient.ensurePermission(directBinder, pkg, 8000L)) {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                try (InputStream fis = new BufferedInputStream(new FileInputStream(apkFile), 65536)) {
+                    code = ShizukuBinderClient.runRemoteProcess(
+                            directBinder,
+                            new String[]{"/system/bin/sh", "-c", streamCmd},
+                            ShizukuBinderClient.buildCleanRemoteEnv(),
+                            null, fis, bos, bos);
                 }
+                out.append(new String(bos.toByteArray(), StandardCharsets.UTF_8).trim());
+            } else {
+                File rish = new RishLocator(appContext).rishBinary();
+                if (!rish.isFile() || !rish.canExecute()) {
+                    return false;
+                }
+                ProcessBuilder pb = new ProcessBuilder(
+                        rish.getAbsolutePath(),
+                        "-c",
+                        "env -u LD_LIBRARY_PATH sh -c '" + streamCmd + "'");
+                pb.redirectErrorStream(true);
+                Map<String, String> env = pb.environment();
+                env.remove("LD_LIBRARY_PATH");
+                env.put("RISH_APPLICATION_ID", pkg);
+                pb.directory(appContext.getFilesDir());
+
+                Process p = pb.start();
+                try (InputStream fis = new BufferedInputStream(new FileInputStream(apkFile), 65536);
+                     OutputStream pos = new BufferedOutputStream(p.getOutputStream(), 65536)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = fis.read(buf)) != -1) {
+                        pos.write(buf, 0, n);
+                    }
+                    pos.flush();
+                }
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        out.append(line.trim());
+                    }
+                }
+                code = p.waitFor();
             }
-            int code = p.waitFor();
             if (code != 0) {
                 Log.w(TAG, "Shizuku stream APK exited " + code + ": " + out);
                 return false;
@@ -747,7 +763,14 @@ public final class AppUpdateManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel ch = new NotificationChannel(
                         UPDATES_CHANNEL_ID,
-                        "App Updates",
+                        com.agy.i18n.AppLanguageManager.tr(
+                                appContext,
+                                "App Updates",
+                                "Actualizaciones de la aplicación",
+                                "تحديثات التطبيق",
+                                "应用更新",
+                                "應用程式更新",
+                                "Обновления приложения"),
                         NotificationManager.IMPORTANCE_DEFAULT);
                 nm.createNotificationChannel(ch);
             }
@@ -764,8 +787,22 @@ public final class AppUpdateManager {
                     : PendingIntent.FLAG_UPDATE_CURRENT;
             PendingIntent pi = PendingIntent.getActivity(appContext, UPDATE_NOTIFICATION_ID, tapIntent, piFlags);
 
-            String title = "Antigravity v" + version + " ready to install";
-            String body = "Update downloaded and verified. Tap to install without losing data.";
+            String title = com.agy.i18n.AppLanguageManager.tr(
+                    appContext,
+                    "Antigravity v" + version + " ready to install",
+                    "Antigravity v" + version + " lista para instalar",
+                    "تحديث Antigravity v" + version + " جاهز للتثبيت",
+                    "Antigravity v" + version + " 已就绪，可安装",
+                    "Antigravity v" + version + " 已就緒，可安裝",
+                    "Antigravity v" + version + " готова к установке");
+            String body = com.agy.i18n.AppLanguageManager.tr(
+                    appContext,
+                    "Update downloaded and verified. Tap to install without losing data.",
+                    "Actualización descargada y verificada. Toca para instalar sin perder datos.",
+                    "تم تنزيل التحديث والتحقق منه. اضغط للتثبيت دون فقدان البيانات.",
+                    "更新已下载并验证，点击即可无损安装。",
+                    "更新已下載並驗證，點擊即可無損安裝。",
+                    "Обновление загружено и проверено. Нажмите для установки без потери данных.");
             Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                     ? new Notification.Builder(appContext, UPDATES_CHANNEL_ID)
                     : new Notification.Builder(appContext);

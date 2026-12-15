@@ -26,6 +26,8 @@ src/core/fetch-rewrite.js
 src/core/ws-resume.js
 src/core/updater-bridge.js
 src/core/backup-bridge.js
+src/core/toolbar-prefs-bridge.js
+src/core/power-bridge.js
 src/core/public-api.js
 
 bundle iife patches/web_optimizations.js
@@ -33,6 +35,7 @@ src/patches/web_optimizations/taps.js
 src/patches/web_optimizations/viewport.js
 src/patches/web_optimizations/gpu.js
 src/patches/web_optimizations/terminal_scroll.js
+src/patches/web_optimizations/toolbar-prefs.js
 src/patches/web_optimizations/public-api.js
 
 bundle iife patches/touch_model_menu.js
@@ -55,8 +58,12 @@ src/patches/theme_sync/public-api.js
 
 bundle iife patches/ui_i18n.js
 src/patches/ui_i18n/config.js
+src/patches/ui_i18n/dict-en.js
 src/patches/ui_i18n/dict-es.js
 src/patches/ui_i18n/dict-ar.js
+src/patches/ui_i18n/dict-zh-cn.js
+src/patches/ui_i18n/dict-zh-tw.js
+src/patches/ui_i18n/dict-ru.js
 src/patches/ui_i18n/patterns.js
 src/patches/ui_i18n/engine.js
 src/patches/ui_i18n/settings-ui.js

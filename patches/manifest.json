@@ -3,8 +3,8 @@
   "core": {
     "name": "language_server",
     "arch": "aarch64",
-    "go": "go1.28-20261102-RC01",
-    "expected_size": 216421040
+    "go": "go1.28-20261207-RC00",
+    "expected_size": 235492352
   },
   "policy": {
     "fail_closed": true,
@@ -45,12 +45,14 @@
       "mode": "patch",
       "file": "syscalls",
       "module": "groups/syscalls/module.py",
-      "description": "Retarget Android-seccomp-trapped syscalls: faccessat2 439->48 and fchmodat2 452->53, inside the Go function bodies only.",
-      "precondition": "each Go ELF must have a parsable pclntab that resolves runtime.memmove; MOVZ X0 must be unique inside the target function.",
+      "description": "Retarget Android-seccomp-trapped syscalls (faccessat2 439->48, fchmodat2 452->53) and stub pidfd_open(434)/copy_file_range(285)->ENOSYS inside Go function bodies.",
+      "precondition": "each Go ELF must have a parsable pclntab resolving runtime.memmove and runtime.text; target instruction sequences must be unique inside each function body.",
       "expected_counts": {
         "main": {
           "faccessat2": 1,
-          "fchmodat2": 1
+          "fchmodat2": 1,
+          "pidfd_open": 1,
+          "copy_file_range": 1
         },
         "helper_go_elfs": {
           "faccessat2": 1
@@ -60,9 +62,30 @@
         "faccessat2_raw": "MOVZ X0,#439 = e0 36 80 d2",
         "faccessat2_patch": "MOVZ X0,#48 = 00 06 80 d2",
         "fchmodat2_raw": "MOVZ X0,#452 = 80 38 80 d2",
-        "fchmodat2_patch": "MOVZ X0,#53 = a0 06 80 d2"
+        "fchmodat2_patch": "MOVZ X0,#53 = a0 06 80 d2",
+        "pidfd_open_raw": "MOVZ X0,#434 ; BL syscall.Syscall (before CBZ X2)",
+        "pidfd_open_patch": "MOVZ X2,#38 (ENOSYS) ; NOP = c2 04 80 d2 1f 20 03 d5",
+        "copy_file_range_raw": "MOVZ X0,#285 ; ... ; BL syscall.Syscall6 (before CBNZ X2)",
+        "copy_file_range_patch": "MOVZ X0,#0 ; ... ; MOVZ X2,#38 (ENOSYS)"
       },
-      "verify": "in every Go ELF: faccessat2 old==0 & new>=1; primary ELF also fchmodat2 old==0 & new>=1"
+      "verify": "in every Go ELF: old==0 & new>=1 for every present target"
+    },
+    {
+      "id": "userns",
+      "group": "userns",
+      "mode": "patch",
+      "file": "userns",
+      "module": "groups/userns/module.py",
+      "description": "Treat missing /proc/sys/user/max_user_namespaces (CONFIG_USER_NS=n on Android) as unavailable in exebox.userNamespacesBlocked.",
+      "precondition": "primary Go ELF pclntab resolves runtime.memmove and exebox.userNamespacesBlocked with exactly 1 max_user_namespaces ENOENT branch.",
+      "expected_counts": {
+        "max_user_namespaces_enoent": 1
+      },
+      "signatures": {
+        "raw": "B +0x18 after readFile(\"/proc/sys/user/max_user_namespaces\") err!=nil check",
+        "patched": "B +0x2c to \"user namespaces are disabled\" return block"
+      },
+      "verify": "raw count==0 and patched count==1"
     },
     {
       "id": "resolv",
@@ -70,7 +93,7 @@
       "file": "resolv",
       "module": "groups/resolv/module.py",
       "description": "Length-preserving resolver path rewrite: /etc/resolv.conf -> etc//resolv.conf.",
-      "precondition": "exactly 2 clean 16-byte occurrences; hits adjacent to / . \\ are longer paths and are rejected.",
+      "precondition": "exactly 1 clean 16-byte occurrence; hits adjacent to / . \\ are longer paths and are rejected.",
       "expected_counts": {
         "clean": 1
       },
@@ -78,7 +101,7 @@
         "target": "/etc/resolv.conf (16 bytes)",
         "replacement": "etc//resolv.conf (16 bytes)"
       },
-      "verify": "clean target count==0 and replacement count==2"
+      "verify": "clean target count==0 and replacement count==1"
     },
     {
       "id": "sigill",
@@ -86,16 +109,22 @@
       "mode": "patch",
       "file": "sigill",
       "module": "groups/sigill/module.py",
-      "description": "Preserve LD_PRELOAD SIGILL handler by skipping Go rt_sigaction for SIGILL (4).",
-      "precondition": "exactly 2 raw sites in binary (main Go binary + embedded helper Go ELF).",
+      "description": "Preserve LD_PRELOAD SIGILL handler: skip Go rt_sigaction(SIGILL) and keep SIGILL unmasked in runtime.setsig and runtime.rtsigprocmask.",
+      "precondition": "exactly 1 raw/patched site each for runtime.rt_sigaction, runtime.setsig sa_mask, and runtime.rtsigprocmask in the primary Go binary.",
       "expected_counts": {
-        "raw": 2
+        "rt_sigaction": 1,
+        "setsig_mask": 1,
+        "rtsigprocmask": 1
       },
       "signatures": {
-        "target": "e0 07 40 f9 e1 0b 40 f9 e2 0f 40 f9 e3 13 40 f9 c8 10 80 d2 01 00 00 d4 e0 2b 00 b9 c0 03 5f d6",
-        "replacement": "e0 87 40 a9 e2 8f 41 a9 1f 10 00 f1 c8 10 80 d2 40 00 00 54 01 00 00 d4 ff 2b 00 b9 c0 03 5f d6"
+        "rt_sigaction_target": "e0 07 40 f9 e1 0b 40 f9 e2 0f 40 f9 e3 13 40 f9 c8 10 80 d2 01 00 00 d4 e0 2b 00 b9 c0 03 5f d6",
+        "rt_sigaction_replacement": "e0 87 40 a9 e2 8f 41 a9 1f 10 00 f1 c8 10 80 d2 40 00 00 54 01 00 00 d4 ff 2b 00 b9 c0 03 5f d6",
+        "setsig_target": "mov x3, #-1 ; str x3, [sp, #0x40] (03 00 80 92 e3 23 00 f9)",
+        "setsig_replacement": "mov x3, #-9 ; str x3, [sp, #0x40] (03 01 80 92 e3 23 00 f9)",
+        "rtsigprocmask_target": "runtime.rtsigprocmask raw 48-byte syscall wrapper",
+        "rtsigprocmask_replacement": "clear SIGILL bit (0x8) in [sp, #8] scratch copy on SIG_BLOCK / SIG_SETMASK"
       },
-      "verify": "raw count==0 and replacement count==2"
+      "verify": "rt_sigaction, setsig_mask, and rtsigprocmask each have raw==0 and replacement==1"
     },
     {
       "id": "failfast",

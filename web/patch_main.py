@@ -1079,8 +1079,7 @@ def patch_main(file_path):
         and "window.Android.openUrl" in content
         and "if(b?.error){g(!1);return}" in content
     )
-    if _v240_base_applied and "window.__agyOpenInConvoSearch=" in content and "/*__agyOnlineBannerFix*/" in content and "window.__agySelectAllInEditor=" in content
-        and "/* AGY AutoRetry Hook */" in content:
+    if _v240_base_applied and "window.__agyOpenInConvoSearch=" in content and "/*__agyOnlineBannerFix*/" in content and "window.__agySelectAllInEditor=" in content and "/* AGY AutoRetry Hook */" in content:
         print("[web-patch-2.40.0] main.js already patched (v2.40.0 + Search + OnlineBanner + SelectAll)")
         return True
 

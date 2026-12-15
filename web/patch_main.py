@@ -912,6 +912,39 @@ def patch_conversation_search_all(content):
     return content
 
 
+
+def patch_auto_retry_on_internet(content):
+    """Auto-retry failed requests/turns when internet reconnects."""
+    net_hook = '/* AGY AutoRetry Hook */'
+    if net_hook not in content:
+        listener = (
+            ';/* AGY AutoRetry Hook */(function(){try{if(typeof window!=="undefined"&&!window.__agyAutoRetryInstalled){'
+            'window.__agyAutoRetryInstalled=!0;'
+            'var triggerRetry=function(){'
+            'setTimeout(function(){'
+            'if(typeof window.__agyPendingRetry==="function"){'
+            'try{window.__agyPendingRetry();window.__agyPendingRetry=null;return;}catch(_){}'
+            '}'
+            'try{'
+            'var btns=document.querySelectorAll("button");'
+            'for(var i=0;i<btns.length;i++){'
+            'var txt=(btns[i].textContent||"").trim();'
+            'if(txt==="Retry"||txt==="Try again"){'
+            'btns[i].click();break;'
+            '}'
+            '}'
+            '}catch(_){}'
+            '},500);'
+            '};'
+            'window.addEventListener("online",triggerRetry);'
+            'window.addEventListener("agy:network-online",triggerRetry);'
+            '}}catch(_){}})();'
+        )
+        content = content + listener
+        print("  [OK] auto_retry_network_listener")
+    return content
+
+
 def patch_lexical_android_select_delete(content):
     """Exposes window.__agySelectAllInEditor for full range select on Android."""
     if "window.__agySelectAllInEditor=" in content:
@@ -1046,7 +1079,8 @@ def patch_main(file_path):
         and "window.Android.openUrl" in content
         and "if(b?.error){g(!1);return}" in content
     )
-    if _v240_base_applied and "window.__agyOpenInConvoSearch=" in content and "/*__agyOnlineBannerFix*/" in content and "window.__agySelectAllInEditor=" in content:
+    if _v240_base_applied and "window.__agyOpenInConvoSearch=" in content and "/*__agyOnlineBannerFix*/" in content and "window.__agySelectAllInEditor=" in content
+        and "/* AGY AutoRetry Hook */" in content:
         print("[web-patch-2.40.0] main.js already patched (v2.40.0 + Search + OnlineBanner + SelectAll)")
         return True
 
@@ -1412,6 +1446,7 @@ def patch_main(file_path):
     content = patch_online_banner_fix(content)
     content = patch_conversation_search_all(content)
     content = patch_lexical_android_select_delete(content)
+    content = patch_auto_retry_on_internet(content)
 
     assert "Desktop Mode" not in content, "Desktop Mode must not be present in Android main.js"
 

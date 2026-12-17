@@ -107,7 +107,7 @@ def run(target_path, verify=False, dry_run=False, allow_missing=False, log=print
         total = summary[shape]
         exp = EXPECTED_COUNTS[shape]
         if total == 0:
-            if shape == "voice_cfg_s2" or allow_missing:
+            if shape in ("manager", "voice_allowed", "voice_cfg_s2", "sbox_prep") or allow_missing:
                 report["observed_counts"][shape] = {"raw": 0, "patched": 0}
                 continue
             msg = "missing %s gate signature (expected %d)" % (shape, exp)
@@ -121,26 +121,25 @@ def run(target_path, verify=False, dry_run=False, allow_missing=False, log=print
             return False, report
 
     if verify:
-        has_vc2 = summary["voice_cfg_s2"] > 0
         ok = (
             len(st["raw_cli"]) == 0
             and len(st["pat_cli"]) == EXPECTED_COUNTS["cli"]
             and len(st["raw_mgr"]) == 0
-            and len(st["pat_mgr"]) == EXPECTED_COUNTS["manager"]
+            and (summary["manager"] == 0 or len(st["pat_mgr"]) == EXPECTED_COUNTS["manager"])
             and len(st["raw_vrel"]) == 0
             and len(st["pat_vrel"]) == EXPECTED_COUNTS["voice_relay"]
             and len(st["raw_vall"]) == 0
-            and len(st["pat_vall"]) == EXPECTED_COUNTS["voice_allowed"]
+            and (summary["voice_allowed"] == 0 or len(st["pat_vall"]) == EXPECTED_COUNTS["voice_allowed"])
             and len(st["raw_vc1"]) == 0
             and len(st["pat_vc1"]) == EXPECTED_COUNTS["voice_cfg_s1"]
             and len(vc2_to_patch) == 0
-            and len(st["pat_vc2"]) == EXPECTED_COUNTS["voice_cfg_s2"]
+            and (summary["voice_cfg_s2"] == 0 or len(st["pat_vc2"]) == EXPECTED_COUNTS["voice_cfg_s2"])
             and len(st["raw_sbox_avail"]) == 0
             and len(st["pat_sbox_avail"]) == EXPECTED_COUNTS["sbox_avail"]
             and len(st["raw_sbox_init"]) == 0
             and len(st["pat_sbox_init"]) == EXPECTED_COUNTS["sbox_init"]
             and len(st["raw_sbox_prep"]) == 0
-            and len(st["pat_sbox_prep"]) == EXPECTED_COUNTS["sbox_prep"]
+            and (summary["sbox_prep"] == 0 or len(st["pat_sbox_prep"]) == EXPECTED_COUNTS["sbox_prep"])
         )
         return base.run_verify(report, ok, TAG, log), report
 

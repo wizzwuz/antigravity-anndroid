@@ -137,6 +137,11 @@ public class MainActivity extends Activity
             }
             return;
         }
+        if (CoreRuntimeState.installing) {
+            // Do not fire the startup timeout while CoreInstaller is actively extracting/verifying assets.
+            splashDeadline = Math.max(splashDeadline, System.currentTimeMillis() + SPLASH_TIMEOUT_MS);
+            return;
+        }
         if (CoreRuntimeState.serverUrl == null && !splash.isFatalShown()
                 && System.currentTimeMillis() > splashDeadline) {
             splash.showFatalError("core did not start within " + (SPLASH_TIMEOUT_MS / 1000) + "s");
@@ -217,7 +222,14 @@ public class MainActivity extends Activity
 
     /** Retry re-runs install + start: stop the service, then start it again. */
     private void retryCore() {
+        final String prevError = CoreRuntimeState.lastError;
         CoreRuntimeState.lastError = null;
+        final boolean forceRuntimeReextract = prevError != null
+                && (prevError.contains("integrity")
+                || prevError.contains("hash mismatch")
+                || prevError.contains("manifest")
+                || prevError.contains("missing")
+                || prevError.contains("unpack"));
         splash.clearFatal();
         appLoaded = false;
         loadedGeneration = -1;
@@ -226,14 +238,22 @@ public class MainActivity extends Activity
         CoreServiceLauncher.stop(this);
         com.agy.runtime.RuntimeConfig.resetResolvedPort();
         com.agy.runtime.RuntimeConfig.killStaleCoreProcesses();
-        try {
-            java.io.File marker = new java.io.File(runtimeManager.getRuntimeDir(), com.agy.runtime.RuntimePaths.RUNTIME_MARKER);
-            if (marker.exists()) {
-                marker.delete();
-            }
-        } catch (Exception ignored) {
+        if (forceRuntimeReextract) {
+            new Thread(() -> {
+                synchronized (com.agy.runtime.CoreInstaller.RUNTIME_LOCK) {
+                    try {
+                        java.io.File marker = new java.io.File(
+                                runtimeManager.getRuntimeDir(),
+                                com.agy.runtime.RuntimePaths.RUNTIME_MARKER);
+                        if (marker.exists()) {
+                            marker.delete();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }, "AgyRetryMarkerReset").start();
         }
-        handler.postDelayed(this::startCoreService, 400);
+        handler.postDelayed(this::startCoreService, 550);
     }
 
     /**

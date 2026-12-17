@@ -14,7 +14,7 @@ import android.provider.DocumentsContract.Root;
 import android.provider.DocumentsProvider;
 import android.webkit.MimeTypeMap;
 
-import com.agy.R;
+import com.agy.wizzwuz.R;
 import com.agy.oauth.OAuthConstants;
 import com.agy.util.PathSafety;
 

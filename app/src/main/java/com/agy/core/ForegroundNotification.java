@@ -25,6 +25,69 @@ public final class ForegroundNotification {
     private ForegroundNotification() {
     }
 
+    public static void initChannel(Context context) {
+        if (context == null) return;
+        String chName = com.agy.i18n.AppLanguageManager.tr(
+                context, "Core", "Núcleo", "النواة", "核心引擎", "核心引擎", "Ядро");
+        NotificationManager manager =
+                (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID, chName, NotificationManager.IMPORTANCE_LOW);
+            manager.createNotificationChannel(channel);
+        }
+    }
+
+    public static Notification build(Context context) {
+        initChannel(context);
+        String runningTxt = com.agy.i18n.AppLanguageManager.tr(
+                context, "Core running", "Núcleo en ejecución", "النواة قيد التشغيل", "核心引擎运行中", "核心引擎運作中", "Ядро запущено");
+        String stopTxt = com.agy.i18n.AppLanguageManager.tr(
+                context, "Stop", "Detener", "إيقاف", "停止", "停止", "Стоп");
+
+        int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                ? (PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
+                : PendingIntent.FLAG_UPDATE_CURRENT;
+
+        Intent openIntent = context.getPackageManager()
+                .getLaunchIntentForPackage(context.getPackageName());
+        if (openIntent == null) {
+            openIntent = new Intent(context, MainActivity.class);
+        }
+        openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent openPi = PendingIntent.getActivity(context, REQ_OPEN_APP, openIntent, piFlags);
+
+        Intent stopIntent = new Intent(context, CoreServerService.class);
+        stopIntent.setAction(CoreServerService.ACTION_STOP);
+        PendingIntent stopPi = PendingIntent.getService(context, REQ_STOP_CORE, stopIntent, piFlags);
+
+        int iconId = context.getResources().getIdentifier(
+                "ic_notification", "drawable", context.getPackageName());
+        if (iconId == 0) {
+            iconId = android.R.drawable.stat_notify_sync;
+        }
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(context, CHANNEL_ID)
+                : new Notification.Builder(context);
+        builder.setContentTitle("Antigravity")
+                .setContentText(runningTxt)
+                .setSmallIcon(iconId)
+                .setContentIntent(openPi)
+                .setOngoing(true);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Notification.Action stopAction = new Notification.Action.Builder(
+                    null, stopTxt, stopPi).build();
+            builder.addAction(stopAction);
+        } else {
+            @SuppressWarnings("deprecation")
+            Notification.Builder ignored = builder.addAction(0, stopTxt, stopPi);
+        }
+
+        return builder.build();
+    }
+
     public static void start(Service service) {
         if (service == null) return;
         SharedPreferences prefs = service.getSharedPreferences(

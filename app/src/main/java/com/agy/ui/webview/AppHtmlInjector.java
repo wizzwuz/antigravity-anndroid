@@ -56,6 +56,7 @@ public final class AppHtmlInjector {
                     + "shizuku:function(c){return _nb.execAuth(_bt,String(c||''));},"
                     + "shizukuAvailable:function(){return _nb.shizukuAvailableAuth(_bt);},"
                     + "postNotification:function(a,b,c,d,e,f){if(arguments.length<=3){return _nb.postNotificationAuth(_bt,String(a||''),String(b||''),String(c||''));}else{return _nb.postNotificationAuth(_bt,String(a||''),String(b||''),String(c||''),String(d||''),!!e,Number(f!=null?f:-1));}},"
+                    + "notificationsEnabled:function(){return _nb.notificationsEnabledAuth(_bt);},"
                     + "cancelNotification:function(t,i){return _nb.cancelNotificationAuth(_bt,String(t||''),Number(i||0));},"
                     + "cancelAllProgressNotifications:function(){return _nb.cancelAllProgressNotificationsAuth(_bt);},"
                     + "openNotificationSettings:function(){return _nb.openNotificationSettingsAuth(_bt);},"

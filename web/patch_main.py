@@ -1,8 +1,20 @@
 #!/usr/bin/env python3
 """
-web/patch_main.py - Dynamic patcher for web/main.js (Antigravity v2.41.1 Android UI).
+web/patch_main.py - Dynamic patcher for web/main.js (Antigravity v2.42.0 Android UI).
 
-Applies upstream v2.41.1/v2.41.2 Android patches plus:
+Applies:
+1. Android Bridge theme sync hooks (window.Android.getTheme / setTheme / setThemeByUser).
+2. Original PC AuxPane v2 redesign (Search tabs/files/plugins/subagents/artifacts/tasks)
+   and the header Overview floating popover button (DOd -> OverviewToggleIconButton) on Mobile & Desktop.
+3. Original PC Customizations (Smart Marketplace V3 | Installed + v2.42.0 +Add menu & updates),
+   Automations, and Android Application anchor inside Settings -> General (upstream v2.42.0 sectioned settings).
+4. Voice Mode, Microphone, Permissions Selector badge, Orchestrator Model Selection, /sdcard default path, and touch/menu fixes.
+5. Global Root ErrorBoundary (__AgRootEB) above SettingsModal & Router.
+6. Android host sandbox capability check (MMa()) so Android WebView never masquerades as desktop Linux with user namespaces.
+7. Lexical composer Arabic/RTL BiDi isolation (agy-lexical-composer).
+8. Gemini API Key (BYOK) in Settings -> Models + native Android relaunchApp().
+9. Official plugin OAuth flow (listPluginAuthProviders, local loopback redirect, window.Android.openUrl) and PDF.js error unmask.
+10. Background WebView notification visibility gate (document.visibilityState === "hidden" || !document.hasFocus()).
 - Universal & In-Conversation Search + Jump-to-Highlight + Mobile/Desktop Search HUD
 - True Network Connectivity check (isNetworkConnected)
 - Native Android Select-All helper in Lexical editor
@@ -17,7 +29,7 @@ import sys
 def must_replace(content, old, new, label):
     cnt = content.count(old)
     if cnt != 1:
-        raise RuntimeError(f"[web-patch-2.41.1] expected count=1 for {label}, got {cnt}")
+        raise RuntimeError(f"[web-patch-2.42.0] expected count=1 for {label}, got {cnt}")
     print(f"  [OK] {label}")
     return content.replace(old, new, 1)
 
@@ -56,43 +68,45 @@ LOADER_INIT_V3 = (
 )
 
 NEW_MP_BLOCK_V3 = (
-    'searchMarketplace:async v=>{' + LOADER_INIT_V3 + ';'
-    'var _SMR=kia.file.messages.find(m=>m.name==="SearchMarketplaceResponse"),'
-    '_q=(v.query??"").trim().toLowerCase(),_gid=v.groupId??"",_pt=v.pageToken??"";'
-    'var [_cat,_sr]=await Promise.all([window.__agLoadMarketplaceCatalog().catch(()=>null),_gid==="built-for-android"?Promise.resolve(null):g(x=>x.searchMarketplace(Ac(kia,{query:v.query??"",groupId:_gid,pageToken:_pt}))).catch(()=>null)]);'
+    'searchMarketplace:async z=>{' + LOADER_INIT_V3 + ';'
+    'var _SMR=wia.file.messages.find(m=>m.name==="SearchMarketplaceResponse"),'
+    '_q=(z.query??"").trim().toLowerCase(),_gid=z.groupId??"",_pt=z.pageToken??"";'
+    'var [_cat,_sr]=await Promise.all([window.__agLoadMarketplaceCatalog().catch(()=>null),_gid==="built-for-android"?Promise.resolve(null):n(B=>B.searchMarketplace(Ec(wia,{query:z.query??"",groupId:_gid,pageToken:_pt}))).catch(()=>null)]);'
     'try{var _allCat=(_cat&&_cat.search&&_cat.search.customizations)||[],_allGrps=(_cat&&_cat.search&&_cat.search.groups)||[],_hasLive=!!(_sr&&_sr.customizations&&_sr.customizations.length>0);'
-    'if(_pt&&_hasLive){var _natRaw=_allCat.filter(x=>x._androidNative);if(_natRaw.length>0){var _natMsg=Uf(_SMR,{customizations:_natRaw,groups:[]},{ignoreUnknownFields:!0}),_nm=new Map((_natMsg.customizations||[]).map(x=>[x.id,x]));_sr.customizations=_sr.customizations.map(x=>_nm.get(x.id)||x)}return _sr}'
+    'if(_pt&&_hasLive){var _natRaw=_allCat.filter(x=>x._androidNative);if(_natRaw.length>0){var _natMsg=Tf(_SMR,{customizations:_natRaw,groups:[]},{ignoreUnknownFields:!0}),_nm=new Map((_natMsg.customizations||[]).map(x=>[x.id,x]));_sr.customizations=_sr.customizations.map(x=>_nm.get(x.id)||x)}return _sr}'
     'var _srcItems=_hasLive?_allCat.filter(x=>x._androidNative):_allCat,_srcGrps=_hasLive?_allGrps.filter(x=>x.id==="built-for-android"||x._androidNative):_allGrps;'
     'if(_gid){var _g=_allGrps.find(x=>x.id===_gid);_srcItems=_g?_srcItems.filter(x=>_g.memberIds&&_g.memberIds.includes(x.id)):[]}'
     'if(_q){_srcItems=_srcItems.filter(x=>(x.displayName||"").toLowerCase().includes(_q)||(x.id||"").toLowerCase().includes(_q)||(x.description||"").toLowerCase().includes(_q))}'
-    'var _localMsg=Uf(_SMR,{customizations:_srcItems,groups:_q||_gid?[]:_srcGrps},{ignoreUnknownFields:!0});'
-    'if(_hasLive){var _fullNatMsg=Uf(_SMR,{customizations:_allCat.filter(x=>x._androidNative),groups:[]},{ignoreUnknownFields:!0}),_natById=new Map((_fullNatMsg.customizations||[]).map(x=>[x.id,x])),_seen=new Set((_localMsg.customizations||[]).map(x=>x.id)),_merged=(_localMsg.customizations||[]).slice();'
+    'var _localMsg=Tf(_SMR,{customizations:_srcItems,groups:_q||_gid?[]:_srcGrps},{ignoreUnknownFields:!0});'
+    'if(_hasLive){var _fullNatMsg=Tf(_SMR,{customizations:_allCat.filter(x=>x._androidNative),groups:[]},{ignoreUnknownFields:!0}),_natById=new Map((_fullNatMsg.customizations||[]).map(x=>[x.id,x])),_seen=new Set((_localMsg.customizations||[]).map(x=>x.id)),_merged=(_localMsg.customizations||[]).slice();'
     'for(var _it of _sr.customizations){var _rep=_natById.get(_it.id)||_it;if(!_seen.has(_rep.id)){_seen.add(_rep.id);_merged.push(_rep)}}'
     'var _gSeen=new Set((_localMsg.groups||[]).map(x=>x.id)),_mGrps=_q||_gid?[]:(_localMsg.groups||[]).slice();'
     'if(!_q&&!_gid&&_sr.groups){for(var _gp of _sr.groups){if(!_gSeen.has(_gp.id)){_gSeen.add(_gp.id);_mGrps.push(_gp)}}}'
     '_localMsg.customizations=_merged;_localMsg.groups=_mGrps;_localMsg.nextPageToken=_sr.nextPageToken||""}'
-    'return _localMsg}catch(_e2){return _sr||Uf(_SMR,{customizations:[],groups:[]},{ignoreUnknownFields:!0})}},'
-    'getMarketplaceCustomization:async v=>{' + LOADER_INIT_V3 + ';'
-    'var _GCR=pia.file.messages.find(m=>m.name==="GetMarketplaceCustomizationResponse"),'
-    '_cat=await window.__agLoadMarketplaceCatalog().catch(()=>null),_localItem=((_cat&&_cat.search&&_cat.search.customizations)||[]).find(x=>x.id===v.id),_localDet=(_cat&&_cat.details&&_cat.details[v.id])||(_localItem?{customization:_localItem}:null);'
-    'if((_localItem&&_localItem._androidNative)||(_localDet&&_localDet.customization&&_localDet.customization._androidNative)){return Uf(_GCR,_localDet,{ignoreUnknownFields:!0})}'
-    'try{var _gr=await g(x=>x.getMarketplaceCustomization(Ac(pia,{id:v.id,includePreview:v.includePreview??!1})));if(_gr&&_gr.customization)return _gr}catch(_e){}'
-    'return Uf(_GCR,_localDet||{},{ignoreUnknownFields:!0})},'
-    'getMarketplaceBundles:async v=>{var _GBR=jia.file.messages.find(m=>m.name==="GetMarketplaceBundlesResponse");try{return await g(x=>x.getMarketplaceBundles(Ac(jia,{ids:v.ids??[]})))}catch(_e){return Uf(_GBR,{bundles:[],customizations:[]},{ignoreUnknownFields:!0})}},'
+    'return _localMsg}catch(_e2){return _sr||Tf(_SMR,{customizations:[],groups:[]},{ignoreUnknownFields:!0})}},'
+    'getMarketplaceCustomization:async z=>{' + LOADER_INIT_V3 + ';'
+    'var _GCR=Dia.file.messages.find(m=>m.name==="GetMarketplaceCustomizationResponse"),'
+    '_cat=await window.__agLoadMarketplaceCatalog().catch(()=>null),_localItem=((_cat&&_cat.search&&_cat.search.customizations)||[]).find(x=>x.id===z.id),_localDet=(_cat&&_cat.details&&_cat.details[z.id])||(_localItem?{customization:_localItem}:null);'
+    'if((_localItem&&_localItem._androidNative)||(_localDet&&_localDet.customization&&_localDet.customization._androidNative)){return Tf(_GCR,_localDet,{ignoreUnknownFields:!0})}'
+    'try{var _gr=await n(B=>B.getMarketplaceCustomization(Ec(Dia,{id:z.id,includePreview:z.includePreview??!1})));if(_gr&&_gr.customization)return _gr}catch(_e){}'
+    'return Tf(_GCR,_localDet||{},{ignoreUnknownFields:!0})},'
+    'getMarketplaceBundles:async z=>{var _GBR=via.file.messages.find(m=>m.name==="GetMarketplaceBundlesResponse");try{return await n(B=>B.getMarketplaceBundles(Ec(via,{ids:z.ids??[]})))}catch(_e){return Tf(_GBR,{bundles:[],customizations:[]},{ignoreUnknownFields:!0})}},'
     'getMarketplaceFeatured:async()=>{' + LOADER_INIT_V3 + ';'
-    'var _GFR=lia.file.messages.find(m=>m.name==="GetMarketplaceFeaturedResponse");'
-    'try{var _fr=await g(v=>v.getMarketplaceFeatured(Ac(lia,{})));if(_fr&&_fr.featured&&_fr.featured.length>0)return _fr}catch(_e){}'
-    'try{var _cat=await window.__agLoadMarketplaceCatalog();return Uf(_GFR,{featured:((_cat&&_cat.featured)||[]).filter(x=>x.id!=="android-featured-hero"),customizations:(_cat&&_cat.search&&_cat.search.customizations)||[]},{ignoreUnknownFields:!0})}catch(_e2){return Uf(_GFR,{featured:[],customizations:[]},{ignoreUnknownFields:!0})}},'
-    'getOnboardingPersonas:async()=>g(v=>v.getOnboardingPersonas(Ac(mia,{}))),'
-    'detectExternalAgentMigrations:async()=>g(v=>v.detectExternalAgentMigrations(Ac(nia,{}))),'
-    'importExternalAgentMigrations:async v=>g(x=>x.importExternalAgentMigrations(Ac(oia,{selectedItemIds:v.selectedItemIds,selectedSessionIds:v.selectedSessionIds}))),'
-    'installCustomization:async v=>{' + LOADER_INIT_V3 + ';'
-    'var _ICR=qia.file.messages.find(m=>m.name==="InstallCustomizationResponse"),'
-    '_cat=await window.__agLoadMarketplaceCatalog().catch(()=>null),_c=((_cat&&_cat.search&&_cat.search.customizations)||[]).find(x=>x.id===v.id),_pname=(v.id||"").split("/").pop(),_url=(_c&&_c.source&&_c.source.archive&&_c.source.archive.url)||"",_mp=(_c&&_c.marketplace)||"antigravity-plugins-official",_ver=(_c&&_c.version)||"1.0.0",_isNat=!!(_c&&_c._androidNative)||["agy-video-studio","agy-office-studio","agy-device-hub","craft-anything","chrome-devtools-plugin","android-cli-plugin","science"].includes(_pname);'
-    'if(_isNat&&window.Android&&window.Android.installMarketplacePlugin){try{var _njr=JSON.parse(window.Android.installMarketplacePlugin(_pname,_url,v.id,_mp,_ver));await new Promise(r=>setTimeout(r,350));return Uf(_ICR,_njr,{ignoreUnknownFields:!0})}catch(_ne){}}'
-    'try{var _ir=await g(x=>x.installCustomization(Ac(qia,{id:v.id,bundleId:v.bundleId})));if(_ir&&_ir.success){try{window.Android&&window.Android.postProcessInstalledPlugin&&window.Android.postProcessInstalledPlugin(_pname)}catch(_pe){}return _ir}}catch(_e){}'
-    'try{if(window.Android&&window.Android.installMarketplacePlugin){var _jr=JSON.parse(window.Android.installMarketplacePlugin(_pname,_url,v.id,_mp,_ver));await new Promise(r=>setTimeout(r,350));return Uf(_ICR,_jr,{ignoreUnknownFields:!0})}}catch(_e2){return Uf(_ICR,{success:!1,message:String(_e2)},{ignoreUnknownFields:!0})}'
-    'return Uf(_ICR,{success:!1,message:"Marketplace install unavailable"},{ignoreUnknownFields:!0})},'
+    'var _GFR=xia.file.messages.find(m=>m.name==="GetMarketplaceFeaturedResponse");'
+    'try{var _fr=await n(z=>z.getMarketplaceFeatured(Ec(xia,{})));if(_fr&&_fr.featured&&_fr.featured.length>0)return _fr}catch(_e){}'
+    'try{var _cat=await window.__agLoadMarketplaceCatalog();return Tf(_GFR,{featured:((_cat&&_cat.featured)||[]).filter(x=>x.id!=="android-featured-hero"),customizations:(_cat&&_cat.search&&_cat.search.customizations)||[]},{ignoreUnknownFields:!0})}catch(_e2){return Tf(_GFR,{featured:[],customizations:[]},{ignoreUnknownFields:!0})}},'
+    'getOnboardingPersonas:async()=>n(z=>z.getOnboardingPersonas(Ec(yia,{}))),'
+    'detectExternalAgentMigrations:async()=>n(z=>z.detectExternalAgentMigrations(Ec(zia,{}))),'
+    'importExternalAgentMigrations:async z=>n(B=>B.importExternalAgentMigrations(Ec(Aia,{selectedItemIds:z.selectedItemIds,selectedSessionIds:z.selectedSessionIds}))),'
+    'getMarketplacePluginUpdates:async z=>n(B=>B.getMarketplacePluginUpdates(Ec(Bia,{}),z?.signal?{signal:z.signal}:void 0)),'
+    'dismissMarketplacePluginUpdates:async z=>n(B=>B.dismissMarketplacePluginUpdates(Ec(Cia,{ids:z?.ids??[]}))),'
+    'installCustomization:async z=>{' + LOADER_INIT_V3 + ';'
+    'var _ICR=Eia.file.messages.find(m=>m.name==="InstallCustomizationResponse"),'
+    '_cat=await window.__agLoadMarketplaceCatalog().catch(()=>null),_c=((_cat&&_cat.search&&_cat.search.customizations)||[]).find(x=>x.id===z.id),_pname=(z.id||"").split("/").pop(),_url=(_c&&_c.source&&_c.source.archive&&_c.source.archive.url)||"",_mp=(_c&&_c.marketplace)||"antigravity-plugins-official",_ver=(_c&&_c.version)||"1.0.0",_isNat=!!(_c&&_c._androidNative)||["agy-video-studio","agy-office-studio","agy-device-hub","craft-anything","chrome-devtools-plugin","android-cli-plugin","science"].includes(_pname);'
+    'if(_isNat&&window.Android&&window.Android.installMarketplacePlugin){try{var _njr=JSON.parse(window.Android.installMarketplacePlugin(_pname,_url,z.id,_mp,_ver));await new Promise(r=>setTimeout(r,350));return Tf(_ICR,_njr,{ignoreUnknownFields:!0})}catch(_ne){}}'
+    'try{var _ir=await n(B=>B.installCustomization(Ec(Eia,{id:z.id,bundleId:z.bundleId,isUpgrade:z.isUpgrade,excludedMemberIds:z.excludedMemberIds??[]})));if(_ir&&_ir.success){try{window.Android&&window.Android.postProcessInstalledPlugin&&window.Android.postProcessInstalledPlugin(_pname)}catch(_pe){}return _ir}}catch(_e){}'
+    'try{if(window.Android&&window.Android.installMarketplacePlugin){var _jr=JSON.parse(window.Android.installMarketplacePlugin(_pname,_url,z.id,_mp,_ver));await new Promise(r=>setTimeout(r,350));return Tf(_ICR,_jr,{ignoreUnknownFields:!0})}}catch(_e2){return Tf(_ICR,{success:!1,message:String(_e2)},{ignoreUnknownFields:!0})}'
+    'return Tf(_ICR,{success:!1,message:"Marketplace install unavailable"},{ignoreUnknownFields:!0})},'
 )
 
 
@@ -136,14 +150,14 @@ def patch_online_banner_fix(content):
     """Eliminate false-positive 'No internet' banner when Android network is connected."""
     if "/*__agyOnlineBannerFix*/" in content:
         return content
-    old_banner = 'var jre=({isOnline:a})=>{if(a)return null;'
+    old_banner = 'var eCe=({isOnline:a})=>{if(a)return null;'
     new_banner = (
-        'var jre=({isOnline:a})=>{/*__agyOnlineBannerFix*/try{'
+        'var eCe=({isOnline:a})=>{/*__agyOnlineBannerFix*/try{'
         'if(typeof window!=="undefined"&&window.Android&&typeof window.Android.isNetworkConnected==="function"&&window.Android.isNetworkConnected())return null'
         '}catch(_e){}if(a)return null;'
     )
     if old_banner in content:
-        content = must_replace(content, old_banner, new_banner, "online_banner_fix_v241")
+        content = must_replace(content, old_banner, new_banner, "online_banner_fix_v242")
     return content
 
 
@@ -649,12 +663,12 @@ def patch_convo_switcher(content):
 
 
 def patch_conversation_search_all(content):
-    """Integrates Android native searchConversations bridge, jump-to-message, and in-convo search (v2.41.2)."""
+    """Integrates Android native searchConversations bridge, jump-to-message, and in-convo search (v2.42.0)."""
     if "window.__agyOpenInConvoSearch=" in content:
         return content
 
-    # 1. In Cid: replace language server search with Android native ConversationSearchHelper
-    old_search_call = 'let R=Q(await N(d({query:b,limit:G,filters:D||E?{archivedOnly:D||void 0,includeSideQuestions:E||void 0}:void 0,signal:K.signal})));'
+    # 1. In sKd: replace language server search with Android native ConversationSearchHelper
+    old_search_call = 'let R=Q(await P(d({query:b,limit:F,filters:D||E?{archivedOnly:D||void 0,includeSideQuestions:E||void 0}:void 0,signal:K.signal})));'
     new_search_call = (
         'let R;'
         'try{'
@@ -664,95 +678,96 @@ def patch_conversation_search_all(content):
         'var _raw=_fn.call(window.Android,b,_targetCid),_parsed=JSON.parse(_raw||"[]");'
         'R={results:_parsed,indexStale:!1,diskFull:!1}'
         '}else{'
-        'R=Q(await N(d({query:b,limit:G,filters:D||E?{archivedOnly:D||void 0,includeSideQuestions:E||void 0}:void 0,signal:K.signal})))'
+        'R=Q(await P(d({query:b,limit:F,filters:D||E?{archivedOnly:D||void 0,includeSideQuestions:E||void 0}:void 0,signal:K.signal})))'
         '}'
         '}catch(_se){'
-        'R=Q(await N(d({query:b,limit:G,filters:D||E?{archivedOnly:D||void 0,includeSideQuestions:E||void 0}:void 0,signal:K.signal})))'
+        'R=Q(await P(d({query:b,limit:F,filters:D||E?{archivedOnly:D||void 0,includeSideQuestions:E||void 0}:void 0,signal:K.signal})))'
         '}'
     )
-    content = must_replace(content, old_search_call, new_search_call, "cid_search_conversations")
+    content = must_replace(content, old_search_call, new_search_call, "skd_search_conversations")
 
-    # 2. In Aid: unique ID per match occurrence, format label with sender tag and step index
-    old_aid = r'function Aid(a,b){var c=uid(a.snippetMatchRanges),{snippet:d,matches:f}=vid(a.snippet,c);(c=d.trim().replace(/^\.\.\.|\.\.\.$/g,"").trim())&&a.title.trim().toLowerCase().includes(c)&&(d="",f=void 0);return{type:"basic",item:{id:wid(a),label:a.title||sid()'
-    new_aid = (
-        'function Aid(a,b){var c=uid(a.snippetMatchRanges),{snippet:d,matches:f}=vid(a.snippet,c);'
+    # 2. In rKd: unique ID per match occurrence, format label with sender tag and step index
+    old_rkd = r'function rKd(a,b){var c=lKd(a.snippetMatchRanges),{snippet:d,matches:f}=mKd(a.snippet,c);(c=d.trim().replace(/^\.\.\.|\.\.\.$/g,"").trim())&&a.title.trim().toLowerCase().includes(c)&&(d="",f=void 0);return{type:"basic",item:{id:nKd(a),label:a.title||jKd()'
+    new_rkd = (
+        'function rKd(a,b){var c=lKd(a.snippetMatchRanges),{snippet:d,matches:f}=mKd(a.snippet,c);'
         r'(c=d.trim().replace(/^\.\.\.|\.\.\.$/g,"").trim())&&a.title&&a.title.trim().toLowerCase().includes(c)&&a.matchedStepIndex===void 0&&(d="",f=void 0);'
         'var _senderTag=a.sender==="user"?"[User] ":(a.sender==="agent"?"[Agent] ":"");'
         'var _stepSuffix=a.matchedStepIndex!==void 0?" \u00b7 Step "+a.matchedStepIndex:"";'
-        'var _lbl=_senderTag+(a.title||sid())+_stepSuffix;'
-        'var _uid=a.uniqueId||(a.matchedStepIndex!==void 0?(a.cascadeId+":"+a.matchedStepIndex+":"+(a.startOffset||0)):wid(a));'
+        'var _lbl=_senderTag+(a.title||jKd())+_stepSuffix;'
+        'var _uid=a.uniqueId||(a.matchedStepIndex!==void 0?(a.cascadeId+":"+a.matchedStepIndex+":"+(a.startOffset||0)):nKd(a));'
         'return{type:"basic",item:{id:_uid,cascadeId:a.cascadeId,matchedStepIndex:a.matchedStepIndex,snippet:a.snippet,queryMatches:a.snippetMatchRanges,sender:a.sender,matchText:a.matchText,label:_lbl'
     )
-    content = must_replace(content, old_aid, new_aid, "aid_unique_item_and_step_label")
+    content = must_replace(content, old_rkd, new_rkd, "rkd_unique_item_and_step_label")
 
     # 3. In selectOrClose: jump to conversation and step with sender and matchText
-    old_select_close = 'selectOrClose:qa=>{if(!qa)ca();else if(!ja.selectAgentThread(qa.id)){ca(qa);var ka=xid(qa.id,na);f(ka??{cascadeId:qa.id})}d()}'
+    old_select_close = 'qa?na.selectAgentThread(qa.id)||\n(ua(qa),ua=oKd(qa.id,na.results),oa(ua??{cascadeId:qa.id})):ua();wa()'
     new_select_close = (
-        'selectOrClose:qa=>{if(!qa)ca();else if(!ja.selectAgentThread(qa.id)){ca(qa);'
-        'var ka=xid(qa.id,na);'
-        'var _cid=(qa.cascadeId||(ka&&ka.cascadeId)||qa.id||"").split(":")[0];'
-        'var _step=qa.matchedStepIndex!==void 0?qa.matchedStepIndex:(ka&&ka.matchedStepIndex);'
-        'var _snip=qa.snippet||(ka&&ka.snippet)||"";'
-        'var _sender=qa.sender||(ka&&ka.sender)||"";'
-        'var _matchText=qa.matchText||(ka&&ka.matchText)||(b||"").trim();'
+        'if(qa){if(!na.selectAgentThread(qa.id)){ua(qa);'
+        'var _ka=oKd(qa.id,na.results);'
+        'var _cid=(qa.cascadeId||(_ka&&_ka.cascadeId)||qa.id||"").split(":")[0];'
+        'var _step=qa.matchedStepIndex!==void 0?qa.matchedStepIndex:(_ka&&_ka.matchedStepIndex);'
+        'var _snip=qa.snippet||(_ka&&_ka.snippet)||"";'
+        'var _sender=qa.sender||(_ka&&_ka.sender)||"";'
+        'var _matchText=qa.matchText||(_ka&&_ka.matchText)||(b||"").trim();'
         'window.__agPendingConvoJump={cascadeId:_cid,stepIndex:_step,snippet:_snip,sender:_sender,query:_matchText,time:Date.now()};'
         'typeof window.__agTriggerPendingJump==="function"&&window.__agTriggerPendingJump();'
-        'f(ka??{cascadeId:_cid})}d()}'
+        'oa(_ka??{cascadeId:_cid})}}else{ua()}wa()'
     )
     content = must_replace(content, old_select_close, new_select_close, "selectOrClose_step_jump")
 
     # 4. In filter menu: add "Only This Conversation" toggle
-    old_filter_item = 'H.createElement(NK,{checked:d.includes("scheduled"),onCheckedChange:()=>{f("scheduled");k(!1)}},H.createElement("span",\n{"data-testid":"palette-filter-scheduled"},u))'
+    old_filter_item = 'H.createElement(lM,{checked:d.includes("scheduled"),onCheckedChange:()=>{f("scheduled");k(!1)}},H.createElement("span",\n{"data-testid":"palette-filter-scheduled"},u))'
     new_filter_item = (
-        'H.createElement(NK,{checked:d.includes("scheduled"),onCheckedChange:()=>{f("scheduled");k(!1)}},H.createElement("span",\n{"data-testid":"palette-filter-scheduled"},u)),'
-        'H.createElement(NK,{checked:d.includes("current"),onCheckedChange:()=>{f("current");k(!1)}},H.createElement("span",{"data-testid":"palette-filter-current"},"Only This Conversation"))'
+        'H.createElement(lM,{checked:d.includes("scheduled"),onCheckedChange:()=>{f("scheduled");k(!1)}},H.createElement("span",\n{"data-testid":"palette-filter-scheduled"},u)),'
+        'H.createElement(lM,{checked:d.includes("current"),onCheckedChange:()=>{f("current");k(!1)}},H.createElement("span",{"data-testid":"palette-filter-current"},"Only This Conversation"))'
     )
     content = must_replace(content, old_filter_item, new_filter_item, "filter_only_current")
 
-    # 5. In Cid() call in Conversations palette: pass targetCascadeId when "current" filter active
-    old_cid_call = 'Cid(E,b,{archivedOnly:u,includeSideQuestions:h,limit:F||G?500:50})'
-    new_cid_call = 'Cid(E,b,{archivedOnly:u,includeSideQuestions:h,limit:F||G?500:50,targetCascadeId:p.includes("current")?(l.currentCascadeId||""):""})'
-    content = must_replace(content, old_cid_call, new_cid_call, "cid_call_target_cascade")
+    # 5. In sKd() call in Conversations palette: pass targetCascadeId when "current" filter active
+    old_skd_call = 'sKd(G,b,{archivedOnly:u,includeSideQuestions:h,limit:y||I?500:50})'
+    new_skd_call = 'sKd(G,b,{archivedOnly:u,includeSideQuestions:h,limit:y||I?500:50,targetCascadeId:p.includes("current")?(l.currentCascadeId||""):""})'
+    content = must_replace(content, old_skd_call, new_skd_call, "skd_call_target_cascade")
 
     # 6. Dynamic placeholder
-    old_placeholder = 'placeholder:S.placeholder??F,prefix:tV.Conversations,'
-    new_placeholder = 'placeholder:p.includes("current")?"Search in this conversation...":(S.placeholder??F),prefix:tV.Conversations,'
+    old_placeholder = 'sa=T.placeholder??ta,'
+    new_placeholder = 'sa=p.includes("current")?"Search in this conversation...":(T.placeholder??ta),'
     content = must_replace(content, old_placeholder, new_placeholder, "convo_search_placeholder")
 
     # 7. Mobile header in-conversation search button
-    old_mobile_hdr = '!c&&H.createElement(H.Fragment,null,H.createElement(M5,{cascadeId:a}),H.createElement($ae,null)'
+    old_mobile_hdr = '!c&&H.createElement(H.Fragment,null,H.createElement(QQd,{cascadeId:a}),H.createElement(DOd,null)'
     new_mobile_hdr = (
         '!c&&H.createElement(H.Fragment,null,'
-        'H.createElement(eX,{iconName:"search",onClick:()=>{window.__agyOpenInConvoSearch?window.__agyOpenInConvoSearch():(m(ch.CONVERSATION_PICKER_OPEN,"sidebar_search_button"),l&&l.executeCommand("openConvoPicker"))},"aria-label":"Search in conversation",dataTestId:"mobile-search-in-conversation",size:"icon-touch"}),'
-        'H.createElement(M5,{cascadeId:a}),H.createElement($ae,null)'
+        'H.createElement(n3,{iconName:"search",onClick:()=>{window.__agyOpenInConvoSearch?window.__agyOpenInConvoSearch():(m(bh.CONVERSATION_PICKER_OPEN,"sidebar_search_button"),l&&l.executeCommand("openConvoPicker"))},"aria-label":"Search in conversation",dataTestId:"mobile-search-in-conversation",size:"icon-touch"}),'
+        'H.createElement(QQd,{cascadeId:a}),H.createElement(DOd,null)'
     )
     content = must_replace(content, old_mobile_hdr, new_mobile_hdr, "mobile_header_in_convo_search")
 
-    # 8. 3-dots menu in M5: add "Search in conversation"
-    old_m5_menu = 'a&&(Ya.push({iconName:"edit",tooltip:Da,onClick:ea}),'
-    new_m5_menu = (
-        'a&&(Ya.push({iconName:"search",tooltip:"Search in conversation",onClick:()=>{window.__agyOpenInConvoSearch&&window.__agyOpenInConvoSearch()}}),'
-        'Ya.push({iconName:"edit",tooltip:Da,onClick:ea}),'
+    # 8. 3-dots menu in QQd: add "Search in conversation"
+    old_qqd_menu = 'a&&(hb.push({iconName:"edit",tooltip:Za,\nonClick:va}),'
+    new_qqd_menu = (
+        'a&&(hb.push({iconName:"search",tooltip:"Search in conversation",onClick:()=>{window.__agyOpenInConvoSearch&&window.__agyOpenInConvoSearch()}}),'
+        'hb.push({iconName:"edit",tooltip:Za,\nonClick:va}),'
     )
-    content = must_replace(content, old_m5_menu, new_m5_menu, "m5_menu_in_convo_search")
+    content = must_replace(content, old_qqd_menu, new_qqd_menu, "qqd_menu_in_convo_search")
 
     # 9. Desktop titlebar: add in-conversation search button
-    old_desktop_hdr = 'S&&H.createElement(M5,{cascadeId:b,paneId:d})'
-    new_desktop_hdr = (
-        'S&&H.createElement(H.Fragment,null,'
-        'H.createElement(eX,{iconName:"search",onClick:()=>{window.__agyOpenInConvoSearch&&window.__agyOpenInConvoSearch()},"aria-label":"Search in conversation",dataTestId:"desktop-search-in-conversation"}),'
-        'H.createElement(M5,{cascadeId:b,paneId:d}))'
-    )
-    if content.count(old_desktop_hdr) == 2:
-        content = content.replace(old_desktop_hdr, new_desktop_hdr)
-        print("  [OK] desktop_header_in_convo_search (2 sites)")
-    else:
-        content = must_replace(content, old_desktop_hdr, new_desktop_hdr, "desktop_header_in_convo_search")
+    for _hdr_pat, _hdr_lbl in [
+        ('T&&H.createElement(QQd,{cascadeId:b,paneId:d})', 'desktop_header_in_convo_search_T'),
+        ('U&&H.createElement(QQd,{cascadeId:b,paneId:d})', 'desktop_header_in_convo_search_U'),
+    ]:
+        _hdr_repl = (
+            _hdr_pat.split('&&')[0] + '&&H.createElement(H.Fragment,null,'
+            'H.createElement(n3,{iconName:"search",onClick:()=>{window.__agyOpenInConvoSearch&&window.__agyOpenInConvoSearch()},"aria-label":"Search in conversation",dataTestId:"desktop-search-in-conversation"}),'
+            + _hdr_pat.split('&&', 1)[1] + ')'
+        )
+        assert content.count(_hdr_pat) == 2, f"expected 2 for {_hdr_lbl}, got {content.count(_hdr_pat)}"
+        content = content.replace(_hdr_pat, _hdr_repl)
+        print(f"  [OK] {_hdr_lbl} (2 sites)")
 
-    # 10. In NDd: add data-step-index to user message row
-    old_ndd = 'var NDd=({userStep:a,userStepIndex:b,sendError:c,stackPosition:d})=>{var f=uM();return H.createElement("div",{className:"flex w-full flex-row"},'
-    new_ndd = 'var NDd=({userStep:a,userStepIndex:b,sendError:c,stackPosition:d})=>{var f=uM();return H.createElement("div",{className:"flex w-full flex-row","data-step-index":b},'
-    content = must_replace(content, old_ndd, new_ndd, "ndd_user_step_index_attr")
+    # 10. In H2d: add data-step-index to user message row
+    old_h2d = 'var H2d=({cascadeId:a,userStep:b,userStepIndex:c,sendError:d,stackPosition:f})=>H.createElement("div",{className:"flex w-full flex-row"},'
+    new_h2d = 'var H2d=({cascadeId:a,userStep:b,userStepIndex:c,sendError:d,stackPosition:f})=>H.createElement("div",{className:"flex w-full flex-row","data-step-index":c},'
+    content = must_replace(content, old_h2d, new_h2d, "h2d_user_step_index_attr")
 
     # 11. Inject window.__agTriggerPendingJump and window.__agyOpenInConvoSearch
     jump_helper = (
@@ -949,9 +964,9 @@ def patch_lexical_android_select_delete(content):
     if "window.__agySelectAllInEditor=" in content:
         return content
 
-    old_target = 'function wXb(a){ey(()=>Js(vXb(a),TWb(a)),[a])};'
+    old_target = 'function $Zb(a){My(()=>ot(ZZb(a),wZb(a)),[a])};'
     new_target = (
-        'function wXb(a){ey(()=>Js(vXb(a),TWb(a)),[a])};'
+        'function $Zb(a){My(()=>ot(ZZb(a),wZb(a)),[a])};'
         'if(typeof window!=="undefined")window.__agySelectAllInEditor=function(){try{'
         'var el=document.activeElement;'
         'var ed=el&&(el.__lexicalEditor||(el.closest&&el.closest(\'[contenteditable="true"]\')&&el.closest(\'[contenteditable="true"]\').__lexicalEditor));'
@@ -968,26 +983,27 @@ def patch_lexical_android_select_delete(content):
 def apply_application_tab_patch(content):
     content = must_replace(
         content,
-        'Shortcuts:d$,App:{feature:{visible:!1},applyFirst:[{runtimeGating:{host:[fj.Electron,fj.Web.Desktop.RemoteControl,fj.Web.Mobile.RemoteControl]},feature:{visible:!0}}],important:[c$]}}',
-        'Shortcuts:d$,App:{feature:{visible:!0}}}',
+        'Shortcuts:cW,Voice:cW,Import:cW,App:{feature:{visible:!1},applyFirst:[{runtimeGating:{host:[ej.Electron,ej.Web.Desktop.RemoteControl,ej.Web.Mobile.RemoteControl]},feature:{visible:!0}}],important:[bW]}}',
+        'Shortcuts:cW,Voice:cW,Import:cW,App:{feature:{visible:!0}}}',
         "App_visible_feature",
     )
     content = must_replace(
         content,
-        'k2e={App:{feature:{visible:!1}}}',
-        'k2e={App:{feature:{visible:!0}}}',
-        "k2e_App_visible",
+        'KLc={App:{feature:{visible:!1}}}',
+        'KLc={App:{feature:{visible:!0}}}',
+        "KLc_App_visible",
     )
+    # In v2.42.0 upstream merged App settings into General (Vyd). Mount Android anchor unconditionally above App section.
     content = must_replace(
         content,
-        'return H.createElement(aU,{title:k,description:c},H.createElement(BU,{screen:"App"})',
-        'return H.createElement(aU,{title:k,description:c},H.createElement("div",{id:"agy-application-settings-anchor",className:"flex flex-col gap-8 w-full"}),H.createElement(BU,{screen:"App"})',
+        'H.createElement(c2,{screen:"General"}),f&&H.createElement(H.Fragment,null,H.createElement(c2,{screen:"App"}),H.createElement(Jyd,null))',
+        'H.createElement(c2,{screen:"General"}),H.createElement("div",{id:"agy-application-settings-anchor",className:"flex flex-col gap-8 w-full"}),f&&H.createElement(H.Fragment,null,H.createElement(c2,{screen:"App"}),H.createElement(Jyd,null))',
         "application_settings_anchor",
     )
     content = must_replace(
         content,
-        'var $Bc=({title:a})=>{var b=Jd().core.notificationService,c=(0,H.useCallback)(async()=>{var k=e,l=e;try{l(await k(b.openPreferences()))}finally{k()}},[b])',
-        'var $Bc=({title:a})=>{var b=Jd().core.notificationService,c=(0,H.useCallback)(async()=>{try{if(window.Android&&typeof window.Android.openAppSettings==="function"){window.Android.openAppSettings();return}}catch(_e){}var k=e,l=e;try{l(await k(b.openPreferences()))}finally{k()}},[b])',
+        'var Lvd=({title:a})=>{var b=Jd().core.notificationService,c=(0,H.useCallback)(async()=>{var k=e,l=e;try{l(await k(b.openPreferences()))}finally{k()}},[b])',
+        'var Lvd=({title:a})=>{var b=Jd().core.notificationService,c=(0,H.useCallback)(async()=>{try{if(window.Android&&typeof window.Android.openAppSettings==="function"){window.Android.openAppSettings();return}}catch(_e){}var k=e,l=e;try{l(await k(b.openPreferences()))}finally{k()}},[b])',
         "app_notifications_android_settings",
     )
     return content
@@ -996,9 +1012,9 @@ def apply_application_tab_patch(content):
 def apply_android_sandbox_capability_patch(content):
     return must_replace(
         content,
-        "qMa=()=>oqa()?!1:os()||nMa()||pMa()",
-        'qMa=()=>oqa()||typeof window!=="undefined"&&window.Android||typeof navigator!=="undefined"&&navigator.userAgent.toLowerCase().includes("android")?!1:os()||nMa()||pMa()',
-        "qMa_android_sandbox_unsupported",
+        "MMa=()=>Iqa()?!1:Ts()||JMa()||LMa()",
+        'MMa=()=>Iqa()||typeof window!=="undefined"&&window.Android||typeof navigator!=="undefined"&&navigator.userAgent.toLowerCase().includes("android")?!1:Ts()||JMa()||LMa()',
+        "MMa_android_sandbox_unsupported",
     )
 
 
@@ -1014,15 +1030,15 @@ def apply_lexical_composer_bidi_patch(content):
 def apply_gemini_api_key_patch(content):
     content = must_replace(
         content,
-        'geminiApiKeys:{feature:{enabled:!1},\napplyAll:[{runtimeGating:{host:[fj.Electron]},feature:{enabled:!0}}],important:[{runtimeGating:{customFlag:"cli-hosted-session"},feature:null}]}',
+        'geminiApiKeys:{feature:{enabled:!1},applyAll:[{runtimeGating:{host:[ej.Electron]},\nfeature:{enabled:!0}}],important:[{runtimeGating:{customFlag:"cli-hosted-session"},feature:null}]}',
         'geminiApiKeys:{feature:{enabled:!0},important:[{runtimeGating:{customFlag:"cli-hosted-session"},feature:null}]}',
         "geminiApiKeys_enabled",
     )
     content = must_replace(
         content,
-        'function NFc({isActive:a,flushDraftRef:b}){var c=vn(),d=OB(),{logEvent:f}=xJ(),g=uJ().product.nameShort,h=pk().get("electronNativeFeature")?.relaunchApp,',
-        'function NFc({isActive:a,flushDraftRef:b}){var c=vn(),d=OB(),{logEvent:f}=xJ(),g=uJ().product.nameShort,h=pk().get("electronNativeFeature")?.relaunchApp??(typeof window!=="undefined"&&window.Android&&typeof window.Android.relaunchApp==="function"?()=>Promise.resolve(window.Android.relaunchApp()):void 0),',
-        "NFc_android_relaunchApp",
+        'function Ytd({isActive:a,flushDraftRef:b}){var c=Jn(),d=zC(),{logEvent:f}=VK(),g=SK().product.nameShort,h=qk().get("electronNativeFeature")?.relaunchApp,',
+        'function Ytd({isActive:a,flushDraftRef:b}){var c=Jn(),d=zC(),{logEvent:f}=VK(),g=SK().product.nameShort,h=qk().get("electronNativeFeature")?.relaunchApp??(typeof window!=="undefined"&&window.Android&&typeof window.Android.relaunchApp==="function"?()=>Promise.resolve(window.Android.relaunchApp()):void 0),',
+        "Ytd_android_relaunchApp",
     )
     return content
 
@@ -1030,70 +1046,73 @@ def apply_gemini_api_key_patch(content):
 def apply_plugin_oauth_and_pdf_patch(content):
     content = must_replace(
         content,
-        'function B2e(a){nm(window,a,"_blank","noopener,noreferrer")}',
-        'function B2e(a){try{if(typeof a==="string"&&/^https?:\\/\\//i.test(a)&&typeof window!=="undefined"&&window.Android&&typeof window.Android.openUrl==="function"){window.Android.openUrl(a);return}}catch(_e){}nm(window,a,"_blank","noopener,noreferrer")}',
-        "B2e_android_openUrl",
+        'function $Ee(a){wm(window,a,"_blank","noopener,noreferrer")}',
+        'function $Ee(a){try{if(typeof a==="string"&&/^https?:\\/\\//i.test(a)&&typeof window!=="undefined"&&window.Android&&typeof window.Android.openUrl==="function"){window.Android.openUrl(a);return}}catch(_e){}wm(window,a,"_blank","noopener,noreferrer")}',
+        "$Ee_android_openUrl",
     )
     content = must_replace(
         content,
-        'function ro(a){typeof window!=="undefined"&&nm(window,a,"_blank","noopener,noreferrer")}',
-        'function ro(a){if(typeof window!=="undefined"){try{if(typeof a==="string"&&/^https?:\\/\\//i.test(a)&&window.Android&&typeof window.Android.openUrl==="function"){window.Android.openUrl(a);return}}catch(_e){}nm(window,a,"_blank","noopener,noreferrer")}}',
-        "ro_android_openUrl",
+        'function Mo(a){typeof window!=="undefined"&&wm(window,a,"_blank","noopener,noreferrer")}',
+        'function Mo(a){if(typeof window!=="undefined"){try{if(typeof a==="string"&&/^https?:\\/\\//i.test(a)&&window.Android&&typeof window.Android.openUrl==="function"){window.Android.openUrl(a);return}}catch(_e){}wm(window,a,"_blank","noopener,noreferrer")}}',
+        "Mo_android_openUrl",
     )
     content = must_replace(
         content,
-        'function xNc(a){a=a?.host;return a!==void 0&&(gj(fj.Web,a)||gj(fj.Extension.Cider,a))?2:1}',
-        'function xNc(a){if(typeof window!=="undefined"&&window.Android)return 1;a=a?.host;return a!==void 0&&(gj(fj.Web,a)||gj(fj.Extension.Cider,a))?2:1}',
-        "xNc_android_local_oauth_redirect",
+        'function lTc(a){a=a?.host;return a!==void 0&&(fj(ej.Web,a)||fj(ej.Extension.Cider,a))?2:1}',
+        'function lTc(a){if(typeof window!=="undefined"&&window.Android)return 1;a=a?.host;return a!==void 0&&(fj(ej.Web,a)||fj(ej.Extension.Cider,a))?2:1}',
+        "lTc_android_local_oauth_redirect",
     )
     content = must_replace(
         content,
-        "function wXe({viewerRef:a,state:b,defaultFitMode:c,documentKey:d,setActiveFitMode:f,setIsInitialFitPending:g}){var h=(0,H.useRef)(null);(0,H.useEffect)(()=>{var k=",
-        "function wXe({viewerRef:a,state:b,defaultFitMode:c,documentKey:d,setActiveFitMode:f,setIsInitialFitPending:g}){var h=(0,H.useRef)(null);(0,H.useEffect)(()=>{if(b?.error){g(!1);return}var k=",
-        "wXe_pdf_error_unmask",
+        "function Qcf({viewerRef:a,state:b,defaultFitMode:c,documentKey:d,setActiveFitMode:f,setIsInitialFitPending:g}){var h=(0,H.useRef)(null);(0,H.useEffect)(()=>{var k=",
+        "function Qcf({viewerRef:a,state:b,defaultFitMode:c,documentKey:d,setActiveFitMode:f,setIsInitialFitPending:g}){var h=(0,H.useRef)(null);(0,H.useEffect)(()=>{if(b?.error){g(!1);return}var k=",
+        "Qcf_pdf_error_unmask",
     )
     return content
 
 
+def apply_notification_visibility_patch(content):
+    # Android WebView can keep DOM focus after its activity moves to the background.
+    return must_replace(
+        content,
+        'else if(typeof document==="undefined"||!document.hasFocus()){try{var g=new Notification(a.title',
+        'else if(typeof document==="undefined"||document.visibilityState==="hidden"||!document.hasFocus()){try{var g=new Notification(a.title',
+        "notification_visibility",
+    )
+
+
 def patch_main(file_path):
     if not os.path.isfile(file_path):
-        print(f"[web-patch-2.41.1] file not found: {file_path}", file=sys.stderr)
+        print(f"[web-patch-2.42.0] file not found: {file_path}", file=sys.stderr)
         return False
 
     with open(file_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Android WebView can keep DOM focus after its activity has gone to the background.
-    notification_gate = 'else if(typeof document==="undefined"||!document.hasFocus()){try{var g=new Notification(a.title'
-    visibility_gate = notification_gate.replace(
-        "||!document.hasFocus()", '||document.visibilityState==="hidden"||!document.hasFocus()'
-    )
-    if visibility_gate not in content:
-        content = must_replace(content, notification_gate, visibility_gate, "notification_visibility")
-        with open(file_path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(content)
-
-    _v241_base_applied = (
+    _v242_base_applied = (
         "Android.getTheme" in content
         and "__agMpSmartV3" in content
         and "__AgRootEB" in content
         and "agy-application-settings-anchor" in content
-        and "H.createElement($ae,null),r!==void 0" in content
-        and 'userAgent.toLowerCase().includes("android")?!1:os()' in content
-        and 'case "Automations":return H.createElement(que,null);' in content
-        and 'H.createElement("div",{style:{display:c==="Automations"?"block":"none",paddingRight:"2.5rem"}},H.createElement(que,null))' in content
+        and "H.createElement(DOd,null),r!==void 0" in content
+        and 'userAgent.toLowerCase().includes("android")?!1:Ts()' in content
+        and 'case "Automations":return H.createElement(tEe,null);' in content
+        and 'H.createElement("div",{style:{display:c==="Automations"?"block":"none",paddingRight:"2.5rem"}},H.createElement(tEe,null))' in content
         and "agy-lexical-composer" in content
         and 'geminiApiKeys:{feature:{enabled:!0}' in content
         and "window.Android.relaunchApp" in content
         and "window.Android.openUrl" in content
         and "if(b?.error){g(!1);return}" in content
+        and 'document.visibilityState==="hidden"||!document.hasFocus()' in content
+        and 'case "Automations":return"schedule";' in content
+        and 'paddingRight:"2.75rem"' in content
     )
-    if _v241_base_applied and "window.__agyOpenInConvoSearch=" in content and "/*__agyOnlineBannerFix*/" in content and "window.__agySelectAllInEditor=" in content and "/* AGY AutoRetry Hook */" in content:
-        print("[web-patch-2.41.2] main.js already patched (v2.41.2 + Search + OnlineBanner + SelectAll + AutoRetry)")
+    if _v242_base_applied and "window.__agyOpenInConvoSearch=" in content and "/*__agyOnlineBannerFix*/" in content and "window.__agySelectAllInEditor=" in content and "/* AGY AutoRetry Hook */" in content:
+        print("[web-patch-2.42.0] main.js already patched (v2.42.0 + Search + OnlineBanner + SelectAll + AutoRetry)")
         return True
 
-    if not _v241_base_applied:
-        print("[web-patch-2.41.2] Warning: base v2.41.1/2 markers not all present; skipping base re-patch")
+    if not _v242_base_applied:
+        print("[web-patch-2.42.0] Warning: base v2.42.0 markers not all present; skipping base re-patch")
 
     content = patch_online_banner_fix(content)
     content = patch_conversation_search_all(content)
@@ -1105,7 +1124,7 @@ def patch_main(file_path):
     with open(file_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
 
-    print("[web-patch-2.41.2] Successfully patched Android main.js (v2.41.2 + Search + OnlineBanner + SelectAll + AutoRetry)!")
+    print("[web-patch-2.42.0] Successfully patched Android main.js (v2.42.0 + Search + OnlineBanner + SelectAll + AutoRetry)!")
     return True
 
 

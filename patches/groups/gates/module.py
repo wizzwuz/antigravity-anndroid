@@ -107,7 +107,7 @@ def run(target_path, verify=False, dry_run=False, allow_missing=False, log=print
         total = summary[shape]
         exp = EXPECTED_COUNTS[shape]
         if total == 0:
-            if shape in ("manager", "voice_allowed", "voice_cfg_s2", "sbox_prep") or allow_missing:
+            if shape in ("manager", "voice_relay", "voice_allowed", "voice_cfg_s2", "sbox_prep") or allow_missing:
                 report["observed_counts"][shape] = {"raw": 0, "patched": 0}
                 continue
             msg = "missing %s gate signature (expected %d)" % (shape, exp)
@@ -127,7 +127,7 @@ def run(target_path, verify=False, dry_run=False, allow_missing=False, log=print
             and len(st["raw_mgr"]) == 0
             and (summary["manager"] == 0 or len(st["pat_mgr"]) == EXPECTED_COUNTS["manager"])
             and len(st["raw_vrel"]) == 0
-            and len(st["pat_vrel"]) == EXPECTED_COUNTS["voice_relay"]
+            and (summary["voice_relay"] == 0 or len(st["pat_vrel"]) == EXPECTED_COUNTS["voice_relay"])
             and len(st["raw_vall"]) == 0
             and (summary["voice_allowed"] == 0 or len(st["pat_vall"]) == EXPECTED_COUNTS["voice_allowed"])
             and len(st["raw_vc1"]) == 0
